@@ -1,0 +1,6 @@
+{
+  "name": "BrandJoist",
+  "description": "Proof-first brand workspace built on the Immersive Brand Experience (IBE) framework. Build your Brand Heart, track IBE Score and Truth Index, rank next steps, and craft grounded brand assets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

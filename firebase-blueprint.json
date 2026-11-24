@@ -1,0 +1,641 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private account profile, mission view preference, and privacy consent record for a signed-in BrandJoist user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "preferredMode": {
+          "type": "string",
+          "enum": ["owner", "operator"]
+        },
+        "consentAnalytics": {
+          "type": "boolean"
+        },
+        "consentAcceptedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "preferredMode",
+        "consentAnalytics",
+        "consentAcceptedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Entitlement": {
+      "title": "Entitlement",
+      "description": "Stage 1 by-invitation manual paid access switch controlled exclusively by the BrandJoist founder admin.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["free_diagnosis", "stage1_invited_paid"]
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "tier", "grantedBy", "note", "createdAt", "updatedAt"]
+    },
+    "BrandWorkspaceDoc": {
+      "title": "BrandWorkspaceDoc",
+      "description": "Multi-tenant BrandJoist workspace storing one brand's living Brand Heart, 85 Seed parts, Plan overrides, Crafts, and History. Owned by 1 Owner with up to 1 Invited Helper.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "helperEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "brandType": {
+          "type": "string",
+          "enum": ["hospitality", "food_drink", "general"]
+        },
+        "earnedFloor": {
+          "type": "string",
+          "enum": ["seed", "sprout", "star", "superbrand"]
+        },
+        "heartVersion": {
+          "type": "integer"
+        },
+        "shareToken": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareEnabled": {
+          "type": "boolean"
+        },
+        "startingQuizAnswers": {
+          "type": "array"
+        },
+        "quickScoreRatings": {
+          "type": "object"
+        },
+        "pillarInfrastructure": {
+          "type": "object"
+        },
+        "pillarPerception": {
+          "type": "object"
+        },
+        "items": {
+          "type": "object"
+        },
+        "sproutItems": {
+          "type": "object"
+        },
+        "starItems": {
+          "type": "object"
+        },
+        "superbrandItems": {
+          "type": "object"
+        },
+        "planOverrides": {
+          "type": "object"
+        },
+        "customPlanSteps": {
+          "type": "array"
+        },
+        "crafts": {
+          "type": "array"
+        },
+        "knownFor": {
+          "type": "array"
+        },
+        "todaysActs": {
+          "type": "array"
+        },
+        "ruleRegister": {
+          "type": "array"
+        },
+        "recheckSnapshots": {
+          "type": "array"
+        },
+        "bookTools": {
+          "type": "object"
+        },
+        "monthlyUsage": {
+          "type": "object"
+        },
+        "lastScan": {
+          "type": "object"
+        },
+        "rivals": {
+          "type": "array"
+        },
+        "outsideProof": {
+          "type": "object"
+        },
+        "agencyMeta": {
+          "type": "object"
+        },
+        "aiPlug": {
+          "type": "object"
+        },
+        "shareSettings": {
+          "type": "object"
+        },
+        "gidJobs": {
+          "type": "array"
+        },
+        "brandAssets": {
+          "type": "array"
+        },
+        "academyProgress": {
+          "type": "object"
+        },
+        "directoryListing": {
+          "type": "object"
+        },
+        "enterpriseMeta": {
+          "type": "object"
+        },
+        "talentProfile": {
+          "type": "object"
+        },
+        "history": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "ownerEmail",
+        "helperEmail",
+        "name",
+        "tagline",
+        "brandType",
+        "earnedFloor",
+        "heartVersion",
+        "shareToken",
+        "shareEnabled",
+        "startingQuizAnswers",
+        "quickScoreRatings",
+        "pillarInfrastructure",
+        "pillarPerception",
+        "items",
+        "planOverrides",
+        "customPlanSteps",
+        "crafts",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicShareSnapshot": {
+      "title": "PublicShareSnapshot",
+      "description": "Sanitized, read-only public snapshot of a Brand Heart accessible strictly by exact shareToken (no list/enumeration, no private notes, no PII).",
+      "type": "object",
+      "properties": {
+        "shareToken": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "brandType": {
+          "type": "string",
+          "enum": ["hospitality", "food_drink", "general"]
+        },
+        "heartVersion": {
+          "type": "integer"
+        },
+        "generatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "earnedFloor": {
+          "type": "string",
+          "enum": ["seed", "sprout", "star", "superbrand"]
+        },
+        "ibeScore": {
+          "type": "number"
+        },
+        "truthIndex": {
+          "type": "number"
+        },
+        "isEarlyEstimate": {
+          "type": "boolean"
+        },
+        "liveRangeLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "pillars": {
+          "type": "array"
+        },
+        "highlights": {
+          "type": "array"
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isVerifiedWebsite": {
+          "type": "boolean"
+        },
+        "agencyName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "agencyAccentHex": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "includedPillars": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareToken",
+        "workspaceId",
+        "ownerUid",
+        "active",
+        "brandName",
+        "tagline",
+        "brandType",
+        "heartVersion",
+        "generatedAt",
+        "earnedFloor",
+        "ibeScore",
+        "truthIndex",
+        "isEarlyEstimate",
+        "liveRangeLabel",
+        "pillars",
+        "highlights",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademyCertificateDoc": {
+      "title": "AcademyCertificateDoc",
+      "description": "Immutable, publicly verifiable BrandJoist Academy certificate readable only by exact certificate code (never listable).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^BJ-CERT-P[1-8]-[A-Z0-9]{4,16}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "holderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "track": {
+          "type": "string",
+          "enum": ["owner", "staff", "talent"]
+        },
+        "brandType": {
+          "type": "string",
+          "enum": ["hospitality", "food_drink", "general"]
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "pillarId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "courseTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "scoreCorrect": {
+          "type": "integer"
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "issuedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "ownerUid",
+        "holderName",
+        "track",
+        "brandType",
+        "lessonId",
+        "pillarId",
+        "courseTitle",
+        "scoreCorrect",
+        "totalQuestions",
+        "issuedAt",
+        "workspaceName",
+        "createdAt"
+      ]
+    },
+    "PublicDirectoryListingDoc": {
+      "title": "PublicDirectoryListingDoc",
+      "description": "Opt-in sanitized public Brand Directory listing displaying both IBE Score and Truth Index (zero private notes or PII).",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listed": { "type": "boolean" },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "brandType": { "type": "string", "enum": ["hospitality", "food_drink", "general"] },
+        "cityRegion": { "type": "string", "maxLength": 120 },
+        "earnedFloor": { "type": "string", "enum": ["seed", "sprout", "star", "superbrand"] },
+        "ibeScore": { "type": "number" },
+        "truthIndex": { "type": "number" },
+        "isVerifiedWebsite": { "type": "boolean" },
+        "publicStorySummary": { "type": "string", "maxLength": 400 },
+        "pillarHighlights": { "type": "array" },
+        "listedAt": { "type": "string", "maxLength": 40 },
+        "forceScores": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "ownerUid",
+        "listed",
+        "brandName",
+        "tagline",
+        "brandType",
+        "cityRegion",
+        "earnedFloor",
+        "ibeScore",
+        "truthIndex",
+        "isVerifiedWebsite",
+        "publicStorySummary",
+        "pillarHighlights",
+        "listedAt",
+        "forceScores",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicTalentProfileDoc": {
+      "title": "PublicTalentProfileDoc",
+      "description": "Opt-in public Joist Talent Market profile displaying verified Academy certificate codes and merit metrics (zero email/phone PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "specialtyPillars": { "type": "array" },
+        "brandTypes": { "type": "array" },
+        "certifiedPillarIds": { "type": "array" },
+        "certificateCodes": { "type": "array" },
+        "brandCheckPassRate": { "type": "integer" },
+        "completedVerifiedJobs": { "type": "integer" },
+        "typicalRateLabel": { "type": "string", "maxLength": 80 },
+        "turnaround": { "type": "string", "maxLength": 80 },
+        "availability": { "type": "string", "enum": ["available", "limited", "waitlist"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "active",
+        "displayName",
+        "roleTitle",
+        "region",
+        "bio",
+        "specialtyPillars",
+        "brandTypes",
+        "certifiedPillarIds",
+        "certificateCodes",
+        "brandCheckPassRate",
+        "completedVerifiedJobs",
+        "typicalRateLabel",
+        "turnaround",
+        "availability",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InsideCheckSurveyLinkDoc": {
+      "title": "InsideCheckSurveyLinkDoc",
+      "description": "Revocable public survey link metadata for anonymous staff Inside Check surveys, readable strictly by exact surveyToken (never listable, zero PII).",
+      "type": "object",
+      "properties": {
+        "surveyToken": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "brandType": { "type": "string", "enum": ["hospitality", "food_drink", "general"] },
+        "promptTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "promptNote": { "type": "string", "maxLength": 320 },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "surveyToken",
+        "workspaceId",
+        "ownerUid",
+        "active",
+        "brandName",
+        "brandType",
+        "promptTitle",
+        "promptNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InsideCheckSubmissionDoc": {
+      "title": "InsideCheckSubmissionDoc",
+      "description": "Immutable anonymous staff Inside Check submission scoped to an active surveyToken (zero staff PII, owner-readable only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surveyToken": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roleGroup": { "type": "string", "enum": ["frontline", "supervisor", "manager", "general"] },
+        "promiseClarity": { "type": "integer" },
+        "prideScore": { "type": "integer" },
+        "toolsMatchPromise": { "type": "integer" },
+        "honestNote": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "surveyToken",
+        "workspaceId",
+        "ownerUid",
+        "roleGroup",
+        "promiseClarity",
+        "prideScore",
+        "toolsMatchPromise",
+        "honestNote",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user profile and consent settings; strictly owner-readable and owner-writable."
+    },
+    "/entitlements/{userId}": {
+      "schema": { "$ref": "#/entities/Entitlement" },
+      "description": "Stage 1 manual invitation paid-access entitlement; readable by the user or founder admin, writable only by founder admin."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/BrandWorkspaceDoc" },
+      "description": "Multi-tenant BrandJoist workspaces isolated to ownerUid and up to one invited helperEmail."
+    },
+    "/shares/{shareToken}": {
+      "schema": { "$ref": "#/entities/PublicShareSnapshot" },
+      "description": "Revocable read-only public Brand Heart snapshots fetched only by exact shareToken (never listable)."
+    },
+    "/certificates/{certCode}": {
+      "schema": { "$ref": "#/entities/AcademyCertificateDoc" },
+      "description": "Immutable BrandJoist Academy certificates publicly verifiable strictly by exact certificate code (never listable)."
+    },
+    "/directory/{workspaceId}": {
+      "schema": { "$ref": "#/entities/PublicDirectoryListingDoc" },
+      "description": "Opt-in public Brand Directory listings readable when listed == true (owner-only writes verified against workspace ownership)."
+    },
+    "/talents/{talentId}": {
+      "schema": { "$ref": "#/entities/PublicTalentProfileDoc" },
+      "description": "Opt-in public Joist Talent Market profiles readable when active == true (owner-only writes, zero PII)."
+    },
+    "/insideCheckLinks/{surveyToken}": {
+      "schema": { "$ref": "#/entities/InsideCheckSurveyLinkDoc" },
+      "description": "Revocable anonymous staff Inside Check survey links readable only by exact surveyToken (never listable); owner-only mutations verified against workspace ownership."
+    },
+    "/insideCheckLinks/{surveyToken}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/InsideCheckSubmissionDoc" },
+      "description": "Immutable anonymous staff Inside Check submissions creatable only when parent survey link is active and matches workspaceId/ownerUid; readable and deletable strictly by ownerUid."
+    }
+  }
+}

@@ -1,0 +1,947 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareToken(token) {
+      return token is string && token.size() >= 4 && token.size() <= 64 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCertCode(code) {
+      return code is string && code.size() >= 10 && code.size() <= 40 && code.matches('^BJ-CERT-P[1-8]-[A-Z0-9]{4,16}$');
+    }
+
+    function isValidInsideSurveyToken(token) {
+      return token is string && token.size() >= 8 && token.size() <= 64 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInsideRoleGroup(rg) {
+      return rg is string && rg.size() <= 16 && rg in ['frontline', 'supervisor', 'manager', 'general'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped founder admin for Stage 1 by-invitation manual paid access management
+    function isFounderAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'immershift@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidBrandType(bt) {
+      return bt is string && bt.size() <= 32 && bt in ['hospitality', 'food_drink', 'general'];
+    }
+
+    function isValidFloor(fl) {
+      return fl is string && fl.size() <= 32 && fl in ['seed', 'sprout', 'star', 'superbrand'];
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'preferredMode',
+          'consentAnalytics',
+          'consentAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'preferredMode',
+          'consentAnalytics',
+          'consentAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254 && data.email.lower() == request.auth.token.email.lower()
+        && data.preferredMode is string && data.preferredMode.size() <= 16 && data.preferredMode in ['owner', 'operator']
+        && data.consentAnalytics is bool
+        && data.consentAcceptedAt is string && data.consentAcceptedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntitlement(data, userId) {
+      return data.keys().hasAll(['userId', 'tier', 'grantedBy', 'note', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'tier', 'grantedBy', 'note', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.tier is string && data.tier.size() <= 32 && data.tier in ['free_diagnosis', 'stage1_invited_paid']
+        && data.grantedBy is string && data.grantedBy.size() <= 254
+        && data.note is string && data.note.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerUid',
+          'ownerEmail',
+          'helperEmail',
+          'name',
+          'tagline',
+          'brandType',
+          'earnedFloor',
+          'heartVersion',
+          'shareToken',
+          'shareEnabled',
+          'startingQuizAnswers',
+          'quickScoreRatings',
+          'pillarInfrastructure',
+          'pillarPerception',
+          'items',
+          'planOverrides',
+          'customPlanSteps',
+          'crafts',
+          'history',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerUid',
+          'ownerEmail',
+          'helperEmail',
+          'name',
+          'tagline',
+          'websiteUrl',
+          'brandType',
+          'earnedFloor',
+          'heartVersion',
+          'shareToken',
+          'shareEnabled',
+          'startingQuizAnswers',
+          'quickScoreRatings',
+          'pillarInfrastructure',
+          'pillarPerception',
+          'items',
+          'sproutItems',
+          'starItems',
+          'superbrandItems',
+          'planOverrides',
+          'customPlanSteps',
+          'crafts',
+          'knownFor',
+          'todaysActs',
+          'ruleRegister',
+          'recheckSnapshots',
+          'bookTools',
+          'monthlyUsage',
+          'lastScan',
+          'rivals',
+          'outsideProof',
+          'agencyMeta',
+          'aiPlug',
+          'shareSettings',
+          'gidJobs',
+          'brandAssets',
+          'academyProgress',
+          'directoryListing',
+          'enterpriseMeta',
+          'talentProfile',
+          'history',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == workspaceId && isValidId(data.id)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254
+        && data.helperEmail is string && data.helperEmail.size() <= 254
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.tagline is string && data.tagline.size() <= 240
+        && (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 300))
+        && isValidBrandType(data.brandType)
+        && isValidFloor(data.earnedFloor)
+        && data.heartVersion is int && data.heartVersion >= 1 && data.heartVersion <= 100000
+        && isValidShareToken(data.shareToken)
+        && data.shareEnabled is bool
+        && data.startingQuizAnswers is list && data.startingQuizAnswers.size() == 5 && data.startingQuizAnswers[0] is int
+        && data.quickScoreRatings is map && data.quickScoreRatings.size() <= 8
+        && data.pillarInfrastructure is map && data.pillarInfrastructure.size() <= 8
+        && data.pillarPerception is map && data.pillarPerception.size() <= 8
+        && data.items is map && data.items.size() <= 100
+        && (!('sproutItems' in data) || (data.sproutItems is map && data.sproutItems.size() <= 40))
+        && (!('starItems' in data) || (data.starItems is map && data.starItems.size() <= 40))
+        && (!('superbrandItems' in data) || (data.superbrandItems is map && data.superbrandItems.size() <= 40))
+        && data.planOverrides is map && data.planOverrides.size() <= 100
+        && data.customPlanSteps is list && data.customPlanSteps.size() <= 50 && (data.customPlanSteps.size() == 0 || data.customPlanSteps[0] is map)
+        && data.crafts is list && data.crafts.size() <= 30 && (data.crafts.size() == 0 || data.crafts[0] is map)
+        && (!('knownFor' in data) || (data.knownFor is list && data.knownFor.size() <= 3 && (data.knownFor.size() == 0 || data.knownFor[0] is map)))
+        && (!('todaysActs' in data) || (data.todaysActs is list && data.todaysActs.size() <= 40 && (data.todaysActs.size() == 0 || data.todaysActs[0] is map)))
+        && (!('ruleRegister' in data) || (data.ruleRegister is list && data.ruleRegister.size() <= 50 && (data.ruleRegister.size() == 0 || data.ruleRegister[0] is map)))
+        && (!('recheckSnapshots' in data) || (data.recheckSnapshots is list && data.recheckSnapshots.size() <= 30 && (data.recheckSnapshots.size() == 0 || data.recheckSnapshots[0] is map)))
+        && (!('bookTools' in data) || (data.bookTools is map && data.bookTools.size() <= 10))
+        && (!('monthlyUsage' in data) || (data.monthlyUsage is map && data.monthlyUsage.size() <= 6))
+        && (!('lastScan' in data) || (data.lastScan is map && data.lastScan.size() <= 12))
+        && (!('rivals' in data) || (data.rivals is list && data.rivals.size() <= 15 && (data.rivals.size() == 0 || data.rivals[0] is map)))
+        && (!('outsideProof' in data) || (data.outsideProof is map && data.outsideProof.size() <= 10))
+        && (!('agencyMeta' in data) || (data.agencyMeta is map && data.agencyMeta.size() <= 12))
+        && (!('aiPlug' in data) || (data.aiPlug is map && data.aiPlug.size() <= 12))
+        && (!('shareSettings' in data) || (data.shareSettings is map && data.shareSettings.size() <= 10))
+        && (!('gidJobs' in data) || (data.gidJobs is list && data.gidJobs.size() <= 40 && (data.gidJobs.size() == 0 || data.gidJobs[0] is map)))
+        && (!('brandAssets' in data) || (data.brandAssets is list && data.brandAssets.size() <= 50 && (data.brandAssets.size() == 0 || data.brandAssets[0] is map)))
+        && (!('academyProgress' in data) || (data.academyProgress is map && data.academyProgress.size() <= 12))
+        && (!('directoryListing' in data) || (data.directoryListing is map && data.directoryListing.size() <= 8))
+        && (!('enterpriseMeta' in data) || (data.enterpriseMeta is map && data.enterpriseMeta.size() <= 10))
+        && (!('talentProfile' in data) || (data.talentProfile is map && data.talentProfile.size() <= 18))
+        && data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicShare(data, shareToken) {
+      return data.keys().hasAll([
+          'shareToken',
+          'workspaceId',
+          'ownerUid',
+          'active',
+          'brandName',
+          'tagline',
+          'brandType',
+          'heartVersion',
+          'generatedAt',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isEarlyEstimate',
+          'liveRangeLabel',
+          'pillars',
+          'highlights',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareToken',
+          'workspaceId',
+          'ownerUid',
+          'active',
+          'brandName',
+          'tagline',
+          'brandType',
+          'heartVersion',
+          'generatedAt',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isEarlyEstimate',
+          'liveRangeLabel',
+          'pillars',
+          'highlights',
+          'expiresAt',
+          'isVerifiedWebsite',
+          'agencyName',
+          'agencyAccentHex',
+          'includedPillars',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shareToken is string && data.shareToken == shareToken && isValidShareToken(data.shareToken)
+        && data.workspaceId is string && isValidId(data.workspaceId)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.active is bool
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120
+        && data.tagline is string && data.tagline.size() <= 240
+        && isValidBrandType(data.brandType)
+        && data.heartVersion is int && data.heartVersion >= 1 && data.heartVersion <= 100000
+        && data.generatedAt is string && data.generatedAt.size() <= 40
+        && isValidFloor(data.earnedFloor)
+        && data.ibeScore is number && data.ibeScore >= 0 && data.ibeScore <= 100
+        && data.truthIndex is number && data.truthIndex >= 0 && data.truthIndex <= 100
+        && data.isEarlyEstimate is bool
+        && data.liveRangeLabel is string && data.liveRangeLabel.size() <= 80
+        && data.pillars is list && data.pillars.size() <= 8 && (data.pillars.size() == 0 || data.pillars[0] is map)
+        && data.highlights is list && data.highlights.size() <= 20 && (data.highlights.size() == 0 || data.highlights[0] is map)
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && (!('isVerifiedWebsite' in data) || data.isVerifiedWebsite is bool)
+        && (!('agencyName' in data) || (data.agencyName is string && data.agencyName.size() <= 120))
+        && (!('agencyAccentHex' in data) || (data.agencyAccentHex is string && data.agencyAccentHex.size() <= 16))
+        && (!('includedPillars' in data) || (data.includedPillars is list && data.includedPillars.size() <= 8))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificate(data, certCode) {
+      return data.keys().hasAll([
+          'code',
+          'ownerUid',
+          'holderName',
+          'track',
+          'brandType',
+          'lessonId',
+          'pillarId',
+          'courseTitle',
+          'scoreCorrect',
+          'totalQuestions',
+          'issuedAt',
+          'workspaceName',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'code',
+          'ownerUid',
+          'holderName',
+          'track',
+          'brandType',
+          'lessonId',
+          'pillarId',
+          'courseTitle',
+          'scoreCorrect',
+          'totalQuestions',
+          'issuedAt',
+          'workspaceName',
+          'createdAt'
+        ])
+        && data.code is string && data.code == certCode && isValidCertCode(data.code)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.holderName is string && data.holderName.size() >= 1 && data.holderName.size() <= 120
+        && data.track is string && data.track.size() <= 16 && data.track in ['owner', 'staff', 'talent']
+        && isValidBrandType(data.brandType)
+        && data.lessonId is string && data.lessonId.size() >= 1 && data.lessonId.size() <= 40
+        && data.pillarId is string && data.pillarId.size() >= 1 && data.pillarId.size() <= 40
+        && data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 160
+        && data.scoreCorrect is int && data.scoreCorrect >= 0 && data.scoreCorrect <= 20
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 20
+        && data.issuedAt is string && data.issuedAt.size() >= 4 && data.issuedAt.size() <= 40
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectoryListing(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId',
+          'ownerUid',
+          'listed',
+          'brandName',
+          'tagline',
+          'brandType',
+          'cityRegion',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isVerifiedWebsite',
+          'publicStorySummary',
+          'pillarHighlights',
+          'listedAt',
+          'forceScores',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId',
+          'ownerUid',
+          'listed',
+          'brandName',
+          'tagline',
+          'brandType',
+          'cityRegion',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isVerifiedWebsite',
+          'publicStorySummary',
+          'pillarHighlights',
+          'listedAt',
+          'forceScores',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.listed is bool
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120
+        && data.tagline is string && data.tagline.size() <= 240
+        && isValidBrandType(data.brandType)
+        && data.cityRegion is string && data.cityRegion.size() <= 120
+        && isValidFloor(data.earnedFloor)
+        && data.ibeScore is number && data.ibeScore >= 0 && data.ibeScore <= 100
+        && data.truthIndex is number && data.truthIndex >= 0 && data.truthIndex <= 100
+        && data.isVerifiedWebsite is bool
+        && data.publicStorySummary is string && data.publicStorySummary.size() <= 400
+        && data.pillarHighlights is list && data.pillarHighlights.size() <= 8 && (data.pillarHighlights.size() == 0 || data.pillarHighlights[0] is string)
+        && data.listedAt is string && data.listedAt.size() <= 40
+        && data.forceScores is map && data.forceScores.size() <= 4
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTalentProfile(data, talentId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerUid',
+          'active',
+          'displayName',
+          'roleTitle',
+          'region',
+          'bio',
+          'specialtyPillars',
+          'brandTypes',
+          'certifiedPillarIds',
+          'certificateCodes',
+          'brandCheckPassRate',
+          'completedVerifiedJobs',
+          'typicalRateLabel',
+          'turnaround',
+          'availability',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerUid',
+          'active',
+          'displayName',
+          'roleTitle',
+          'region',
+          'bio',
+          'specialtyPillars',
+          'brandTypes',
+          'certifiedPillarIds',
+          'certificateCodes',
+          'brandCheckPassRate',
+          'completedVerifiedJobs',
+          'typicalRateLabel',
+          'turnaround',
+          'availability',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == talentId && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.active is bool
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 120
+        && data.region is string && data.region.size() <= 120
+        && data.bio is string && data.bio.size() <= 400
+        && data.specialtyPillars is list && data.specialtyPillars.size() <= 8 && (data.specialtyPillars.size() == 0 || data.specialtyPillars[0] is string)
+        && data.brandTypes is list && data.brandTypes.size() <= 3 && (data.brandTypes.size() == 0 || data.brandTypes[0] is string)
+        && data.certifiedPillarIds is list && data.certifiedPillarIds.size() <= 8 && (data.certifiedPillarIds.size() == 0 || data.certifiedPillarIds[0] is string)
+        && data.certificateCodes is list && data.certificateCodes.size() <= 16 && (data.certificateCodes.size() == 0 || data.certificateCodes[0] is string)
+        && data.brandCheckPassRate is int && data.brandCheckPassRate >= 0 && data.brandCheckPassRate <= 100
+        && data.completedVerifiedJobs is int && data.completedVerifiedJobs >= 0 && data.completedVerifiedJobs <= 500
+        && data.typicalRateLabel is string && data.typicalRateLabel.size() <= 80
+        && data.turnaround is string && data.turnaround.size() <= 80
+        && data.availability is string && data.availability.size() <= 20 && data.availability in ['available', 'limited', 'waitlist']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInsideCheckLink(data, surveyToken) {
+      return data.keys().hasAll([
+          'surveyToken',
+          'workspaceId',
+          'ownerUid',
+          'active',
+          'brandName',
+          'brandType',
+          'promptTitle',
+          'promptNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'surveyToken',
+          'workspaceId',
+          'ownerUid',
+          'active',
+          'brandName',
+          'brandType',
+          'promptTitle',
+          'promptNote',
+          'expiresAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.surveyToken is string && data.surveyToken == surveyToken && isValidInsideSurveyToken(data.surveyToken)
+        && data.workspaceId is string && isValidId(data.workspaceId)
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.active is bool
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120
+        && isValidBrandType(data.brandType)
+        && data.promptTitle is string && data.promptTitle.size() >= 1 && data.promptTitle.size() <= 160
+        && data.promptNote is string && data.promptNote.size() <= 320
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInsideCheckSubmission(data, surveyToken, submissionId) {
+      return data.keys().hasAll([
+          'id',
+          'surveyToken',
+          'workspaceId',
+          'ownerUid',
+          'roleGroup',
+          'promiseClarity',
+          'prideScore',
+          'toolsMatchPromise',
+          'honestNote',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'surveyToken',
+          'workspaceId',
+          'ownerUid',
+          'roleGroup',
+          'promiseClarity',
+          'prideScore',
+          'toolsMatchPromise',
+          'honestNote',
+          'createdAt'
+        ])
+        && data.id is string && data.id == submissionId && isValidId(data.id)
+        && data.surveyToken is string && data.surveyToken == surveyToken && isValidInsideSurveyToken(data.surveyToken)
+        && data.workspaceId is string && isValidId(data.workspaceId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && isValidInsideRoleGroup(data.roleGroup)
+        && data.promiseClarity is int && data.promiseClarity >= 1 && data.promiseClarity <= 5
+        && data.prideScore is int && data.prideScore >= 1 && data.prideScore <= 5
+        && data.toolsMatchPromise is int && data.toolsMatchPromise >= 1 && data.toolsMatchPromise <= 5
+        && data.honestNote is string && data.honestNote.size() <= 320
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} (PII Isolated, Strictly Owner-Only) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'preferredMode',
+          'consentAnalytics',
+          'consentAcceptedAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- Collection: /entitlements/{userId} (Founder Admin Controlled Paid Access) ---
+    match /entitlements/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isFounderAdmin());
+      allow list: if false;
+
+      allow create: if isFounderAdmin()
+        && isValidId(userId)
+        && isValidEntitlement(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isFounderAdmin()
+        && isValidId(userId)
+        && isValidEntitlement(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tier', 'grantedBy', 'note', 'updatedAt']);
+
+      allow delete: if isFounderAdmin() && isValidId(userId);
+    }
+
+    // --- Collection: /workspaces/{workspaceId} (1 Owner + 1 Invited Helper) ---
+    match /workspaces/{workspaceId} {
+      function isWorkspaceOwner() {
+        return existing().ownerUid == request.auth.uid;
+      }
+
+      function isInvitedHelper() {
+        return existing().helperEmail is string
+          && existing().helperEmail.size() > 0
+          && request.auth.token.email is string
+          && existing().helperEmail.lower() == request.auth.token.email.lower();
+      }
+
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && (isWorkspaceOwner() || isInvitedHelper());
+
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.ownerUid == request.auth.uid ||
+          (resource.data.helperEmail is string && resource.data.helperEmail.size() > 0 && resource.data.helperEmail == request.auth.token.email)
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1 Action A: Owner edits Brand Heart, Floor Promotion, Plan, Crafts, Keeping It Up, Re-Checks, Book Tools, Outside Proof, Rivals, Agency, AI Plug, Share, Directory, Enterprise, or Talent settings
+          (isWorkspaceOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'tagline',
+            'websiteUrl',
+            'brandType',
+            'earnedFloor',
+            'heartVersion',
+            'shareToken',
+            'shareEnabled',
+            'startingQuizAnswers',
+            'quickScoreRatings',
+            'pillarInfrastructure',
+            'pillarPerception',
+            'items',
+            'sproutItems',
+            'starItems',
+            'superbrandItems',
+            'planOverrides',
+            'customPlanSteps',
+            'crafts',
+            'knownFor',
+            'todaysActs',
+            'ruleRegister',
+            'recheckSnapshots',
+            'bookTools',
+            'monthlyUsage',
+            'lastScan',
+            'rivals',
+            'outsideProof',
+            'agencyMeta',
+            'aiPlug',
+            'shareSettings',
+            'gidJobs',
+            'brandAssets',
+            'academyProgress',
+            'directoryListing',
+            'enterpriseMeta',
+            'talentProfile',
+            'history',
+            'updatedAt'
+          ])) ||
+          // Tier 1 Action B: Owner invites or removes the 1 Invited Helper
+          (isWorkspaceOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'helperEmail',
+            'history',
+            'heartVersion',
+            'updatedAt'
+          ])) ||
+          // Tier 2 Action: Invited Helper contributes facts, proof, acts, book tools, rivals, outside proof, jobs, assets, academy, or crafts (cannot promote floor, delete, or change agency/AI plug/share/directory/enterprise/talent/helper settings)
+          (isInvitedHelper() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'heartVersion',
+            'pillarInfrastructure',
+            'pillarPerception',
+            'items',
+            'sproutItems',
+            'starItems',
+            'superbrandItems',
+            'planOverrides',
+            'customPlanSteps',
+            'crafts',
+            'todaysActs',
+            'bookTools',
+            'lastScan',
+            'rivals',
+            'outsideProof',
+            'gidJobs',
+            'brandAssets',
+            'academyProgress',
+            'history',
+            'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(workspaceId) && isWorkspaceOwner();
+    }
+
+    // --- Collection: /shares/{shareToken} (Public Read-Only by Exact Token, No List) ---
+    match /shares/{shareToken} {
+      allow get: if isValidShareToken(shareToken)
+        && (
+          (resource != null && existing().active == true) ||
+          (isVerifiedUser() && (resource == null || existing().ownerUid == request.auth.uid))
+        );
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidShareToken(shareToken)
+        && isValidPublicShare(incoming(), shareToken)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidShareToken(shareToken)
+        && isValidPublicShare(incoming(), shareToken)
+        && existing().ownerUid == request.auth.uid
+        && incoming().shareToken == existing().shareToken
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'active',
+          'brandName',
+          'tagline',
+          'brandType',
+          'heartVersion',
+          'generatedAt',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isEarlyEstimate',
+          'liveRangeLabel',
+          'pillars',
+          'highlights',
+          'expiresAt',
+          'isVerifiedWebsite',
+          'agencyName',
+          'agencyAccentHex',
+          'includedPillars',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidShareToken(shareToken)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /certificates/{certCode} (Immutable Public Verification by Exact Code, No List) ---
+    match /certificates/{certCode} {
+      allow get: if isValidCertCode(certCode);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidCertCode(certCode)
+        && isValidCertificate(incoming(), certCode)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidCertCode(certCode)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /directory/{workspaceId} (Opt-In Public Brand Directory, Zero PII) ---
+    match /directory/{workspaceId} {
+      allow get: if isValidId(workspaceId)
+        && (
+          (resource != null && existing().listed == true) ||
+          (isVerifiedUser() && (resource == null || existing().ownerUid == request.auth.uid))
+        );
+
+      allow list: if resource.data.listed == true
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidDirectoryListing(incoming(), workspaceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidDirectoryListing(incoming(), workspaceId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'listed',
+          'brandName',
+          'tagline',
+          'brandType',
+          'cityRegion',
+          'earnedFloor',
+          'ibeScore',
+          'truthIndex',
+          'isVerifiedWebsite',
+          'publicStorySummary',
+          'pillarHighlights',
+          'listedAt',
+          'forceScores',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /talents/{talentId} (Opt-In Public Joist Talent Profiles, Zero PII) ---
+    match /talents/{talentId} {
+      allow get: if isValidId(talentId)
+        && (
+          (resource != null && existing().active == true) ||
+          (isVerifiedUser() && (resource == null || existing().ownerUid == request.auth.uid))
+        );
+
+      allow list: if resource.data.active == true
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(talentId)
+        && isValidTalentProfile(incoming(), talentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(talentId)
+        && isValidTalentProfile(incoming(), talentId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'active',
+          'displayName',
+          'roleTitle',
+          'region',
+          'bio',
+          'specialtyPillars',
+          'brandTypes',
+          'certifiedPillarIds',
+          'certificateCodes',
+          'brandCheckPassRate',
+          'completedVerifiedJobs',
+          'typicalRateLabel',
+          'turnaround',
+          'availability',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(talentId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /insideCheckLinks/{surveyToken} (Revocable Public Anonymous Staff Survey Link, No List) ---
+    match /insideCheckLinks/{surveyToken} {
+      allow get: if isValidInsideSurveyToken(surveyToken)
+        && (
+          (resource != null && existing().active == true) ||
+          (isVerifiedUser() && (resource == null || existing().ownerUid == request.auth.uid))
+        );
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidInsideSurveyToken(surveyToken)
+        && isValidInsideCheckLink(incoming(), surveyToken)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidInsideSurveyToken(surveyToken)
+        && isValidInsideCheckLink(incoming(), surveyToken)
+        && existing().ownerUid == request.auth.uid
+        && incoming().surveyToken == existing().surveyToken
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'active',
+          'brandName',
+          'brandType',
+          'promptTitle',
+          'promptNote',
+          'expiresAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidInsideSurveyToken(surveyToken)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /insideCheckLinks/{surveyToken}/submissions/{submissionId} (Anonymous Staff Write, Owner-Only Read) ---
+    match /insideCheckLinks/{surveyToken}/submissions/{submissionId} {
+      allow get: if isVerifiedUser()
+        && isValidInsideSurveyToken(surveyToken)
+        && isValidId(submissionId)
+        && existing().ownerUid == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isValidInsideSurveyToken(surveyToken)
+        && isValidId(submissionId)
+        && isValidInsideCheckSubmission(incoming(), surveyToken, submissionId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/insideCheckLinks/$(surveyToken))
+        && get(/databases/$(database)/documents/insideCheckLinks/$(surveyToken)).data.active == true
+        && get(/databases/$(database)/documents/insideCheckLinks/$(surveyToken)).data.workspaceId == incoming().workspaceId
+        && get(/databases/$(database)/documents/insideCheckLinks/$(surveyToken)).data.ownerUid == incoming().ownerUid;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidInsideSurveyToken(surveyToken)
+        && isValidId(submissionId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- Collection: /admins/{userId} (Read-only self check, never client-writable) ---
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
