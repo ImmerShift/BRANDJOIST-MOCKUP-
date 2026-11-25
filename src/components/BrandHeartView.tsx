@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  Compass,
   Download,
   ExternalLink,
   Eye,
@@ -9,6 +11,12 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import {
+  ARCHETYPE_MAP,
+  computeAnalyzerSummaryMetrics,
+  extractBrandHeartTokens,
+  getWorkspaceBrandAnalyzer,
+} from '../domain/brandAnalyzer';
 import { getEffectiveFactTag, getProofShelfStatus, PILLARS } from '../domain/scoring';
 import { SEED_CATALOG } from '../domain/seedCatalog';
 import {
@@ -28,9 +36,14 @@ import { ProofPreviewModal } from './ProofPreviewModal';
 interface BrandHeartViewProps {
   workspace: BrandWorkspace;
   onJumpToMission: (pillarId: PillarId, itemId: string) => void;
+  onOpenBrandAnalyzer?: () => void;
 }
 
-export function BrandHeartView({ workspace, onJumpToMission }: BrandHeartViewProps) {
+export function BrandHeartView({
+  workspace,
+  onJumpToMission,
+  onOpenBrandAnalyzer,
+}: BrandHeartViewProps) {
   const [subTab, setSubTab] = useState<'ledger' | 'vault'>('ledger');
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState<FactTag | 'all'>('all');
@@ -121,8 +134,82 @@ export function BrandHeartView({ workspace, onJumpToMission }: BrandHeartViewPro
     }
   }
 
+  const analyzerState = useMemo(() => getWorkspaceBrandAnalyzer(workspace), [workspace]);
+  const analyzerMetrics = useMemo(
+    () => computeAnalyzerSummaryMetrics(analyzerState),
+    [analyzerState]
+  );
+  const brandTokens = useMemo(() => extractBrandHeartTokens(workspace), [workspace]);
+  const primaryArch = ARCHETYPE_MAP[analyzerState.archetypeProfile.primaryId];
+  const secondaryArch = ARCHETYPE_MAP[analyzerState.archetypeProfile.secondaryId];
+
   return (
     <div className="space-y-6">
+      {/* Brand DNA & Archetype Summary Bar */}
+      <section
+        data-testid="brand-heart-archetype-bar"
+        className="bg-white border border-[#D9D9E7] rounded-xl p-4 lg:px-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+      >
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <div className="flex items-center gap-2">
+            <Compass className="w-4 h-4 text-[#1B1464] shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-[11px] font-semibold text-[#55547A]">Jung Brand Archetype</p>
+              <p className="font-display text-sm font-bold text-[#17163F]">
+                {primaryArch.name} + {secondaryArch.name}{' '}
+                <span className="font-mono text-xs font-semibold text-[#0071BC] tabular-nums">
+                  ({analyzerState.archetypeProfile.blendRatio})
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden sm:block h-7 w-px bg-[#ECECF5]" aria-hidden="true" />
+
+          <div>
+            <p className="text-[11px] font-semibold text-[#55547A]">Touchpoint Consistency</p>
+            <p className="font-mono text-sm font-bold text-[#17163F] tabular-nums">
+              {analyzerMetrics.avgConsistency}/100{' '}
+              <span className="font-sans text-xs font-normal text-[#55547A]">
+                ({analyzerMetrics.alignedCount}/{analyzerMetrics.totalTp} aligned)
+              </span>
+            </p>
+          </div>
+
+          <div className="hidden sm:block h-7 w-px bg-[#ECECF5]" aria-hidden="true" />
+
+          <div>
+            <p className="text-[11px] font-semibold text-[#55547A]">Brand Heart Tokens</p>
+            <div className="flex items-center gap-2 mt-0.5">
+              {[brandTokens.primaryHex, brandTokens.secondaryHex, brandTokens.accentHex].map(
+                (hex) => (
+                  <span key={hex} className="inline-flex items-center gap-1 font-mono text-[11px] text-[#26254A]">
+                    <span
+                      className="w-3 h-3 rounded border border-[#D9D9E7]"
+                      style={{ backgroundColor: hex }}
+                      aria-hidden="true"
+                    />
+                    {hex}
+                  </span>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+
+        {onOpenBrandAnalyzer && (
+          <button
+            type="button"
+            data-testid="heart-open-brand-analyzer"
+            onClick={onOpenBrandAnalyzer}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] whitespace-nowrap shrink-0"
+          >
+            Open Brand Analyzer &amp; Guidelines
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </section>
+
       {/* Header & Controls */}
       <section className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

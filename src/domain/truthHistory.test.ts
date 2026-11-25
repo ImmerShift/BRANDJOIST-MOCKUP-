@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildTruthHistorySeries,
+  classifyTruthScoreChange,
   computeTruthHistorySummary,
   computeTruthYDomain,
 } from './truthHistory';
@@ -55,12 +56,16 @@ test('1. buildTruthHistorySeries sorts chronologically, computes Truth & IBE del
   );
   assert.equal(series[0].deltaFromPrev, null);
   assert.equal(series[0].ibeDeltaFromPrev, null);
+  assert.equal(series[0].prevVersion, null);
   assert.equal(series[1].deltaFromPrev, 8.9);
   assert.equal(series[1].ibeDeltaFromPrev, 2.8);
+  assert.equal(series[1].prevVersion, 1);
   assert.equal(series[2].deltaFromPrev, 8.2);
   assert.equal(series[2].ibeDeltaFromPrev, 2.5);
+  assert.equal(series[2].prevVersion, 2);
   assert.equal(series[3].deltaFromPrev, 6.2);
   assert.equal(series[3].ibeDeltaFromPrev, 1.4);
+  assert.equal(series[3].prevVersion, 3);
 
   // Oct 26 and Nov 3 are single entries on their dates; Nov 14 has v3 and v4
   assert.equal(series[0].dateLabel, 'Oct 26');
@@ -136,4 +141,54 @@ test('3. computeTruthHistorySummary and computeTruthYDomain compute accurate dua
   assert.equal(emptySummary.count, 0);
   assert.equal(emptySummary.latestVersion, null);
   assert.deepEqual(computeTruthYDomain([], 'zoom', 'both'), [0, 100]);
+});
+
+test('4. classifyTruthScoreChange and series changeSignal highlight significant jumps, drops, and baseline context', () => {
+  assert.deepEqual(classifyTruthScoreChange(null, null), {
+    kind: 'baseline',
+    label: 'Baseline record',
+    isSignificant: false,
+  });
+  assert.deepEqual(classifyTruthScoreChange(6.5, 1.2), {
+    kind: 'significant_gain',
+    label: 'Significant jump',
+    isSignificant: true,
+  });
+  assert.deepEqual(classifyTruthScoreChange(1.0, 3.4), {
+    kind: 'significant_gain',
+    label: 'Significant jump',
+    isSignificant: true,
+  });
+  assert.deepEqual(classifyTruthScoreChange(-5.2, -0.5), {
+    kind: 'significant_drop',
+    label: 'Significant drop',
+    isSignificant: true,
+  });
+  assert.deepEqual(classifyTruthScoreChange(0, -3.1), {
+    kind: 'significant_drop',
+    label: 'Significant drop',
+    isSignificant: true,
+  });
+  assert.deepEqual(classifyTruthScoreChange(2.4, 1.1), {
+    kind: 'steady_gain',
+    label: 'Steady gain',
+    isSignificant: false,
+  });
+  assert.deepEqual(classifyTruthScoreChange(-1.8, -0.4), {
+    kind: 'minor_dip',
+    label: 'Minor dip',
+    isSignificant: false,
+  });
+  assert.deepEqual(classifyTruthScoreChange(0, 0), {
+    kind: 'unchanged',
+    label: 'No score change',
+    isSignificant: false,
+  });
+
+  const series = buildTruthHistorySeries(SAMPLE_HISTORY);
+  assert.equal(series[0].changeSignal.kind, 'baseline');
+  assert.equal(series[0].summary, 'Initial Brand Heart session recorded.');
+  assert.equal(series[1].changeSignal.kind, 'significant_gain');
+  assert.equal(series[1].changeSignal.isSignificant, true);
+  assert.equal(series[1].summary, 'Saved Brand Story and vector logo proof.');
 });

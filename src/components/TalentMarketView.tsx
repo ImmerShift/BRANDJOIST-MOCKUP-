@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Briefcase,
   Check,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Star,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -21,15 +23,25 @@ import {
   rankJoistTalents,
   SEEDED_JOIST_TALENTS,
 } from '../domain/stage5';
+import {
+  buildDefaultMilestones,
+  countWorkspaceCompletedBookingsByTalent,
+  createTalentBookingTransaction,
+  estimateDefaultBudgetFromRateLabel,
+  validateBookingProposalInput,
+} from '../domain/talentBookings';
 import type {
   AcademyCertificate,
+  BrandAsset,
   BrandScoreSummary,
   BrandType,
   BrandWorkspace,
   GidJob,
   JoistTalentProfile,
   PillarId,
+  TalentBookingTransaction,
 } from '../domain/types';
+import { TalentBookingFlowPanel } from './TalentBookingFlowPanel';
 
 export interface TalentCertVerificationOutcome {
   certificate: AcademyCertificate | null;
@@ -39,14 +51,31 @@ export interface TalentCertVerificationOutcome {
 interface TalentMarketViewProps {
   workspace: BrandWorkspace;
   score: BrandScoreSummary;
+  initialSubTab?: 'browse' | 'bookings' | 'publish';
+  initialBookingId?: string | null;
   liveCloudTalents?: JoistTalentProfile[];
   liveFeedLoading?: boolean;
   onRefreshLiveFeed?: () => void;
   onVerifyCertificateCode?: (code: string) => Promise<TalentCertVerificationOutcome>;
   onOpenCertificateModal?: (cert: AcademyCertificate) => void;
-  onLaunchTalentJob: (job: GidJob, summary: string) => void;
+  onCreateTalentBooking: (
+    booking: TalentBookingTransaction,
+    job: GidJob,
+    summary: string
+  ) => void;
+  onUpdateTalentBooking: (
+    booking: TalentBookingTransaction,
+    jobPatch: Partial<GidJob> | null,
+    summary: string
+  ) => void;
+  onCompleteTalentBooking: (
+    booking: TalentBookingTransaction,
+    asset: BrandAsset,
+    summary: string
+  ) => void;
   onPublishTalentProfile: (profile: JoistTalentProfile, summary: string) => void;
   onOpenAcademy: () => void;
+  onOpenGetItDone?: (jobId?: string) => void;
 }
 
 const BRAND_TYPE_LABELS: Record<BrandType, string> = {
@@ -64,23 +93,56 @@ const AVAILABILITY_META: Record<
   waitlist: { label: 'Waitlist only', colorClass: 'text-[#55547A]' },
 };
 
+function formatTodayOffsetIso(daysOffset: number): string {
+  return new Date(Date.now() + daysOffset * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function TalentMarketView({
   workspace,
   score,
+  initialSubTab = 'browse',
+  initialBookingId = null,
   liveCloudTalents = [],
   liveFeedLoading = false,
   onRefreshLiveFeed,
   onVerifyCertificateCode,
   onOpenCertificateModal,
-  onLaunchTalentJob,
+  onCreateTalentBooking,
+  onUpdateTalentBooking,
+  onCompleteTalentBooking,
   onPublishTalentProfile,
   onOpenAcademy,
+  onOpenGetItDone,
 }: TalentMarketViewProps) {
-  const [subTab, setSubTab] = useState<'browse' | 'publish'>('browse');
+  const [subTab, setSubTab] = useState<'browse' | 'bookings' | 'publish'>(initialSubTab);
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(initialBookingId);
   const [pillarFilter, setPillarFilter] = useState<PillarId | 'all'>('all');
   const [brandTypeFilter, setBrandTypeFilter] = useState<BrandType | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'live_only' | 'starter_only'>('all');
   const [briefingTalent, setBriefingTalent] = useState<JoistTalentProfile | null>(null);
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  useEffect(() => {
+    if (initialBookingId) {
+      setSelectedBookingId(initialBookingId);
+      setSubTab('bookings');
+    }
+  }, [initialBookingId]);
+
+  const bookings = workspace.talentBookings ?? [];
+  const activeBookingsCount = useMemo(
+    () => bookings.filter((b) => b.state !== 'completed' && b.state !== 'cancelled').length,
+    [bookings]
+  );
+  const completedByTalent = useMemo(
+    () => countWorkspaceCompletedBookingsByTalent(bookings),
+    [bookings]
+  );
 
   // Live Cross-User Certificate Verification State
   const [certLookupInput, setCertLookupInput] = useState('');
@@ -97,10 +159,17 @@ export function TalentMarketView({
     [workspace]
   );
 
-  // Brief & Hire modal state
+  // Sharetribe Booking Proposal modal state
   const [selectedStepId, setSelectedStepId] = useState<string>(openSteps[0]?.id ?? 'custom');
   const [customTitle, setCustomTitle] = useState('');
+  const [proposalBudgetUsd, setProposalBudgetUsd] = useState<string>('500');
+  const [proposalStartDate, setProposalStartDate] = useState<string>(() => formatTodayOffsetIso(0));
+  const [proposalDeliveryDate, setProposalDeliveryDate] = useState<string>(() =>
+    formatTodayOffsetIso(7)
+  );
+  const [kickoffNote, setKickoffNote] = useState<string>('');
   const [openPrivateAnswers, setOpenPrivateAnswers] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
 
   // Publish Own Academy Talent Profile form state
   const existingProfile = workspace.talentProfile;
@@ -238,42 +307,82 @@ export function TalentMarketView({
     });
   }, [briefingTalent, selectedStepId, customTitle, activeStep, workspace, score, openPrivateAnswers]);
 
+  const parsedBudgetUsd = useMemo(() => {
+    const n = Number(proposalBudgetUsd);
+    return Number.isFinite(n) ? Math.round(n) : 0;
+  }, [proposalBudgetUsd]);
+
+  const previewMilestones = useMemo(
+    () =>
+      buildDefaultMilestones(
+        parsedBudgetUsd >= 50 ? parsedBudgetUsd : 50,
+        proposalStartDate,
+        proposalDeliveryDate
+      ),
+    [parsedBudgetUsd, proposalStartDate, proposalDeliveryDate]
+  );
+
+  function openBookingProposalModal(talent: JoistTalentProfile) {
+    setBriefingTalent(talent);
+    setSelectedStepId(openSteps[0]?.id ?? 'custom');
+    setCustomTitle('');
+    setProposalBudgetUsd(String(estimateDefaultBudgetFromRateLabel(talent.typicalRateLabel)));
+    setProposalStartDate(formatTodayOffsetIso(0));
+    setProposalDeliveryDate(formatTodayOffsetIso(7));
+    setKickoffNote('');
+    setOpenPrivateAnswers(false);
+    setProposalError(null);
+  }
+
   function handleConfirmHireTalent(e: React.FormEvent) {
     e.preventDefault();
     if (!briefingTalent || !generatedBrief) return;
-    const nowIso = new Date().toISOString();
+    setProposalError(null);
+
     const stepTitle =
       selectedStepId === 'custom'
-        ? customTitle.trim() || `${briefingTalent.roleTitle} deliverable`
+        ? customTitle.trim()
         : activeStep?.title ?? 'Brand Heart improvement deliverable';
     const pillarId: PillarId =
       selectedStepId === 'custom'
         ? briefingTalent.specialtyPillars[0] ?? 'core_story'
         : activeStep?.pillarId ?? briefingTalent.specialtyPillars[0] ?? 'core_story';
 
-    const newJob: GidJob = {
-      id: `gid-talent-${Date.now().toString(36)}`,
-      stepId: selectedStepId === 'custom' ? `custom-${Date.now().toString(36)}` : selectedStepId,
-      linkedItemId: activeStep?.linkedItemId,
-      pillarId,
+    const proposal = {
       title: stepTitle,
-      route: 'joist_talent',
-      partnerId: briefingTalent.id,
-      partnerName: briefingTalent.displayName,
-      assigneeName: `${briefingTalent.displayName} (Joist Talent)`,
-      briefText: generatedBrief.briefText,
-      includesPrivateAnswers: openPrivateAnswers,
-      milestones: generatedBrief.milestones,
-      status: 'briefed',
-      createdAt: nowIso,
-      updatedAt: nowIso,
+      stepId: selectedStepId === 'custom' ? `custom-${Date.now().toString(36)}` : selectedStepId,
+      linkedItemId: selectedStepId === 'custom' ? undefined : activeStep?.linkedItemId,
+      pillarId,
+      stepWhy: selectedStepId === 'custom' ? undefined : activeStep?.whyItMatters,
+      stepFirstMove: selectedStepId === 'custom' ? undefined : activeStep?.firstMove,
+      totalBudgetUsd: parsedBudgetUsd,
+      targetStartDate: proposalStartDate,
+      targetDeliveryDate: proposalDeliveryDate,
+      openPrivateAnswers,
+      kickoffNote: kickoffNote.trim() || undefined,
     };
 
-    onLaunchTalentJob(
-      newJob,
-      `Launched Joist Talent job "${stepTitle}" with ${briefingTalent.displayName}.`
+    const check = validateBookingProposalInput(proposal);
+    if (!check.ok) {
+      setProposalError(check.error);
+      return;
+    }
+
+    const { booking, job } = createTalentBookingTransaction({
+      workspace,
+      score,
+      talent: briefingTalent,
+      proposal,
+    });
+
+    onCreateTalentBooking(
+      booking,
+      job,
+      `Sent structured booking proposal ($${booking.totalBudgetUsd.toLocaleString()}) for "${booking.title}" to ${briefingTalent.displayName}.`
     );
     setBriefingTalent(null);
+    setSelectedBookingId(booking.id);
+    setSubTab('bookings');
   }
 
   function handleToggleSpecialty(pillarId: PillarId) {
@@ -331,7 +440,7 @@ export function TalentMarketView({
             <button
               type="button"
               onClick={() => setSubTab('browse')}
-              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 subTab === 'browse'
                   ? 'bg-[#1B1464] text-white'
                   : 'border border-[#D9D9E7] text-[#17163F] hover:bg-[#F5F5FA]'
@@ -341,8 +450,20 @@ export function TalentMarketView({
             </button>
             <button
               type="button"
+              onClick={() => setSubTab('bookings')}
+              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                subTab === 'bookings'
+                  ? 'bg-[#1B1464] text-white'
+                  : 'border border-[#D9D9E7] text-[#17163F] hover:bg-[#F5F5FA]'
+              }`}
+            >
+              Bookings &amp; Milestones ({bookings.length}
+              {activeBookingsCount > 0 ? ` · ${activeBookingsCount} active` : ''})
+            </button>
+            <button
+              type="button"
               onClick={() => setSubTab('publish')}
-              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 subTab === 'publish'
                   ? 'bg-[#1B1464] text-white'
                   : 'border border-[#D9D9E7] text-[#17163F] hover:bg-[#F5F5FA]'
@@ -603,6 +724,8 @@ export function TalentMarketView({
                   : t.source === 'live_cloud'
                     ? 'Live Community'
                     : 'Starter Example';
+                const wsCompleted = completedByTalent[t.id];
+                const totalVerifiedJobs = t.completedVerifiedJobs + (wsCompleted?.completedCount ?? 0);
                 return (
                   <article
                     key={t.id}
@@ -652,10 +775,17 @@ export function TalentMarketView({
                         <div>
                           <p className="text-[11px] text-[#55547A]">Verified Jobs</p>
                           <p className="font-mono font-bold text-[#17163F] tabular-nums">
-                            {t.completedVerifiedJobs} done
+                            {totalVerifiedJobs} done
                           </p>
                         </div>
                       </div>
+
+                      {wsCompleted && wsCompleted.reviewAvg !== null && (
+                        <p className="text-xs font-semibold text-[#167A4D] inline-flex items-center gap-1.5 tabular-nums">
+                          <Star className="w-3.5 h-3.5 text-[#FBB03B] fill-[#FBB03B]" aria-hidden="true" />
+                          Verified Workspace Review: {wsCompleted.reviewAvg.toFixed(1)}/5 ({wsCompleted.completedCount} completed here)
+                        </p>
+                      )}
 
                       <div className="text-xs text-[#55547A] space-y-1.5">
                         <p>
@@ -697,11 +827,8 @@ export function TalentMarketView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          setBriefingTalent(t);
-                          setOpenPrivateAnswers(false);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a]"
+                        onClick={() => openBookingProposalModal(t)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] whitespace-nowrap"
                       >
                         <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
                         Brief &amp; Hire Talent
@@ -713,8 +840,19 @@ export function TalentMarketView({
             </div>
           )}
         </div>
+      ) : subTab === 'bookings' ? (
+        /* TAB 2: SHARETRIBE BOOKINGS & MILESTONE TRANSACTIONS */
+        <TalentBookingFlowPanel
+          workspace={workspace}
+          selectedBookingId={selectedBookingId}
+          onSelectBooking={(id) => setSelectedBookingId(id)}
+          onUpdateBooking={onUpdateTalentBooking}
+          onCompleteBooking={onCompleteTalentBooking}
+          onOpenBrowseTalents={() => setSubTab('browse')}
+          onOpenGetItDone={onOpenGetItDone}
+        />
       ) : (
-        /* TAB 2: PUBLISH MY ACADEMY TALENT PROFILE */
+        /* TAB 3: PUBLISH MY ACADEMY TALENT PROFILE */
         <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-[#ECECF5] pb-4">
             <div className="space-y-1 max-w-2xl">
@@ -889,7 +1027,7 @@ export function TalentMarketView({
         </section>
       )}
 
-      {/* Brief & Hire Talent Modal */}
+      {/* Sharetribe Booking Proposal & Milestone Split Modal */}
       {briefingTalent && generatedBrief && (
         <div
           role="dialog"
@@ -901,10 +1039,10 @@ export function TalentMarketView({
             <div className="flex items-start justify-between gap-3 border-b border-[#ECECF5] pb-3">
               <div>
                 <p className="text-xs font-semibold text-[#0071BC]">
-                  Joist Talent Brief · Licensed Payment Partner Milestones
+                  Structured Milestone Booking Proposal · Licensed Payment Partner
                 </p>
                 <h2 id="hire-talent-title" className="font-display text-lg font-extrabold text-[#17163F]">
-                  Brief {briefingTalent.displayName} ({briefingTalent.roleTitle})
+                  Book {briefingTalent.displayName} ({briefingTalent.roleTitle})
                 </h2>
               </div>
               <button
@@ -916,6 +1054,16 @@ export function TalentMarketView({
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+
+            {proposalError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-[#FDF2F2] border border-[#F5C2C2] text-xs font-semibold text-[#C22F2F] flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{proposalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleConfirmHireTalent} className="space-y-4">
               <div>
@@ -954,16 +1102,111 @@ export function TalentMarketView({
                 </div>
               )}
 
-              <div className="p-3.5 rounded-lg bg-[#FAFAFD] border border-[#ECECF5] space-y-1.5 text-xs">
-                <p className="font-bold text-[#17163F] inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#167A4D]" aria-hidden="true" />
-                  3 Protected Milestones (BrandJoist Never Holds Client Money)
-                </p>
-                <ul className="list-disc pl-5 space-y-1 text-[#26254A]">
-                  {generatedBrief.milestones.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
+              {/* Budget & Schedule Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="booking-budget-usd" className="block text-xs font-semibold text-[#17163F] mb-1">
+                    Proposed Budget (USD)
+                  </label>
+                  <input
+                    id="booking-budget-usd"
+                    type="number"
+                    min={50}
+                    max={50000}
+                    step={10}
+                    required
+                    value={proposalBudgetUsd}
+                    onChange={(e) => setProposalBudgetUsd(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9D9E7] px-3 py-2 text-sm font-mono font-bold text-[#17163F] tabular-nums"
+                  />
+                  <p className="text-[11px] text-[#55547A] mt-0.5">
+                    Typical: {briefingTalent.typicalRateLabel}
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="booking-start-date" className="block text-xs font-semibold text-[#17163F] mb-1">
+                    Target Start Date
+                  </label>
+                  <input
+                    id="booking-start-date"
+                    type="date"
+                    required
+                    value={proposalStartDate}
+                    onChange={(e) => setProposalStartDate(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9D9E7] px-3 py-2 text-sm font-mono text-[#17163F]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="booking-delivery-date" className="block text-xs font-semibold text-[#17163F] mb-1">
+                    Target Delivery Date
+                  </label>
+                  <input
+                    id="booking-delivery-date"
+                    type="date"
+                    required
+                    value={proposalDeliveryDate}
+                    onChange={(e) => setProposalDeliveryDate(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9D9E7] px-3 py-2 text-sm font-mono text-[#17163F]"
+                  />
+                </div>
+              </div>
+
+              {/* Live 30/40/30 Milestone Split Preview */}
+              <div className="p-3.5 rounded-lg bg-[#FAFAFD] border border-[#ECECF5] space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-[#17163F] inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#167A4D]" aria-hidden="true" />
+                    3 Protected Milestones (30% / 40% / 30% Split)
+                  </p>
+                  <span className="text-[11px] text-[#55547A]">
+                    Held by licensed payment partner — never BrandJoist
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#ECECF5] text-[#55547A]">
+                        <th className="py-1.5 pr-2 font-semibold">Milestone</th>
+                        <th className="py-1.5 px-2 font-semibold whitespace-nowrap">Due</th>
+                        <th className="py-1.5 px-2 font-semibold text-right whitespace-nowrap">Share</th>
+                        <th className="py-1.5 pl-2 font-semibold text-right whitespace-nowrap">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECECF5]">
+                      {previewMilestones.map((m) => (
+                        <tr key={m.id}>
+                          <td className="py-1.5 pr-2 font-medium text-[#17163F]">
+                            M{m.index}. {m.title}
+                          </td>
+                          <td className="py-1.5 px-2 font-mono text-[#55547A] tabular-nums whitespace-nowrap">
+                            {m.dueDate}
+                          </td>
+                          <td className="py-1.5 px-2 font-mono text-[#55547A] text-right tabular-nums whitespace-nowrap">
+                            {m.sharePct}%
+                          </td>
+                          <td className="py-1.5 pl-2 font-mono font-bold text-[#17163F] text-right tabular-nums whitespace-nowrap">
+                            ${m.amountUsd.toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="booking-kickoff-note" className="block text-xs font-semibold text-[#17163F] mb-1">
+                  Kickoff note to {briefingTalent.displayName} (optional)
+                </label>
+                <textarea
+                  id="booking-kickoff-note"
+                  rows={2}
+                  maxLength={600}
+                  value={kickoffNote}
+                  onChange={(e) => setKickoffNote(e.target.value)}
+                  placeholder="Share preferred formats, reference links, or turnaround priorities..."
+                  className="w-full rounded-lg border border-[#D9D9E7] px-3 py-2 text-xs text-[#17163F]"
+                />
               </div>
 
               <label className="inline-flex items-center gap-2 text-xs text-[#26254A]">
@@ -979,7 +1222,7 @@ export function TalentMarketView({
                 <p className="text-xs font-semibold text-[#17163F] mb-1">
                   Sanitized Brand Heart Brief Preview
                 </p>
-                <pre className="p-3 rounded-lg bg-[#F5F5FA] border border-[#D9D9E7] text-xs font-mono text-[#26254A] whitespace-pre-wrap max-h-48 overflow-y-auto">
+                <pre className="p-3 rounded-lg bg-[#F5F5FA] border border-[#D9D9E7] text-xs font-mono text-[#26254A] whitespace-pre-wrap max-h-40 overflow-y-auto">
                   {generatedBrief.briefText}
                 </pre>
               </div>
@@ -994,10 +1237,10 @@ export function TalentMarketView({
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] whitespace-nowrap"
                 >
                   <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
-                  Launch Talent Job in Get It Done
+                  Send Booking Proposal &amp; Start Transaction
                 </button>
               </div>
             </form>

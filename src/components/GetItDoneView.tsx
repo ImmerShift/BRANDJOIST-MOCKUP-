@@ -23,7 +23,9 @@ import {
   matchAgencyPartnersForPillar,
   runBrandDeliveryCheck,
 } from '../domain/stage4';
+import { isSafeDeliverableUrl } from '../domain/talentBookings';
 import type {
+  BookingTransactionState,
   BrandAsset,
   BrandScoreSummary,
   BrandWorkspace,
@@ -35,11 +37,13 @@ import type {
 interface GetItDoneViewProps {
   workspace: BrandWorkspace;
   score: BrandScoreSummary;
+  initialJobId?: string | null;
   onCreateJob: (job: GidJob, summary: string) => void;
   onUpdateJob: (job: GidJob, summary: string) => void;
   onApproveJob: (job: GidJob, asset: BrandAsset, summary: string) => void;
   onRouteToCraft: () => void;
   onOpenTalentMarket?: () => void;
+  onOpenTalentBooking?: (bookingId: string) => void;
 }
 
 const ROUTE_LABELS: Record<GidRoute, string> = {
@@ -58,25 +62,47 @@ const STATUS_META: Record<GidJob['status'], { label: string; colorClass: string 
   approved: { label: 'Approved & Saved to Brand Heart', colorClass: 'text-[#167A4D]' },
 };
 
+const BOOKING_STATE_LABELS: Record<BookingTransactionState, { label: string; colorClass: string }> = {
+  inquiry_sent: { label: 'Inquiry Sent', colorClass: 'text-[#55547A]' },
+  quote_accepted: { label: 'Quote Accepted', colorClass: 'text-[#0071BC]' },
+  escrow_funded: { label: 'Partner Hold Active', colorClass: 'text-[#0071BC]' },
+  in_progress: { label: 'In Progress (M1 Released)', colorClass: 'text-[#0071BC]' },
+  delivered: { label: 'Delivered — Needs Check', colorClass: 'text-[#8A5A00]' },
+  changes_requested: { label: 'Revision Requested', colorClass: 'text-[#C22F2F]' },
+  brand_checked: { label: 'Brand Checked — Ready to Release', colorClass: 'text-[#1B1464]' },
+  completed: { label: 'Completed & Released', colorClass: 'text-[#167A4D]' },
+  cancelled: { label: 'Cancelled', colorClass: 'text-[#55547A]' },
+};
+
 export function GetItDoneView({
   workspace,
   score,
+  initialJobId = null,
   onCreateJob,
   onUpdateJob,
   onApproveJob,
   onRouteToCraft,
   onOpenTalentMarket,
+  onOpenTalentBooking,
 }: GetItDoneViewProps) {
   const jobs = workspace.gidJobs ?? [];
   const assets = workspace.brandAssets ?? [];
+  const bookings = workspace.talentBookings ?? [];
   const openPlanSteps = useMemo(
     () => buildWorkspacePlan(workspace, SEED_CATALOG).filter((s) => s.status !== 'done'),
     [workspace]
   );
 
   const [subTab, setSubTab] = useState<'jobs' | 'partners' | 'assets'>('jobs');
-  const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? '');
+  const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId ?? jobs[0]?.id ?? '');
   const [showNewJobForm, setShowNewJobForm] = useState(false);
+
+  React.useEffect(() => {
+    if (initialJobId) {
+      setSelectedJobId(initialJobId);
+      setSubTab('jobs');
+    }
+  }, [initialJobId]);
 
   // New Job Form State
   const [stepId, setStepId] = useState<string>(openPlanSteps[0]?.id ?? 'custom');
@@ -92,6 +118,13 @@ export function GetItDoneView({
     () => jobs.find((j) => j.id === selectedJobId) ?? jobs[0] ?? null,
     [jobs, selectedJobId]
   );
+
+  const linkedBooking = useMemo(() => {
+    if (!activeJob) return null;
+    return (
+      bookings.find((b) => b.id === activeJob.bookingId || b.jobId === activeJob.id) ?? null
+    );
+  }, [bookings, activeJob]);
 
   const [deliverySummary, setDeliverySummary] = useState(activeJob?.deliverySummary ?? '');
   const [deliveryUrl, setDeliveryUrl] = useState(activeJob?.deliveryUrl ?? '');
@@ -208,6 +241,11 @@ export function GetItDoneView({
 
     if (!deliverySummary.trim()) {
       setErrorMsg('Paste or summarize the delivered copy/work before running the Brand Check.');
+      return;
+    }
+
+    if (deliveryUrl.trim() && !isSafeDeliverableUrl(deliveryUrl)) {
+      setErrorMsg('Deliverable link must use https://, http://, uploaded://, or brandjoist://.');
       return;
     }
 
@@ -581,6 +619,9 @@ export function GetItDoneView({
                     const selected = activeJob?.id === job.id;
                     const pillar = PILLARS.find((p) => p.id === job.pillarId);
                     const statusInfo = STATUS_META[job.status];
+                    const jobBooking = bookings.find(
+                      (b) => b.id === job.bookingId || b.jobId === job.id
+                    );
                     return (
                       <li key={job.id}>
                         <button
@@ -596,6 +637,7 @@ export function GetItDoneView({
                             <span>{pillar?.shortName}</span>
                             <span className="font-semibold text-[#17163F]">
                               {ROUTE_LABELS[job.route]}
+                              {jobBooking ? ` · $${jobBooking.totalBudgetUsd.toLocaleString()}` : ''}
                             </span>
                           </div>
                           <p className="text-sm font-bold text-[#17163F] leading-snug">
@@ -651,6 +693,79 @@ export function GetItDoneView({
                       <pre className="p-3.5 rounded-lg bg-[#F5F5FA] border border-[#D9D9E7] text-xs font-mono text-[#26254A] whitespace-pre-wrap max-h-56 overflow-y-auto">
                         {activeJob.briefText}
                       </pre>
+                    </div>
+                  )}
+
+                  {/* Linked Sharetribe Milestone Transaction Strip */}
+                  {linkedBooking && (
+                    <div
+                      aria-label="Linked milestone booking transaction"
+                      className="p-4 rounded-xl bg-[#FAFAFD] border border-[#D9D9E7] space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-bold text-[#17163F] flex flex-wrap items-center gap-x-2">
+                            <span>Synced Milestone Booking</span>
+                            <span aria-hidden="true" className="text-[#9E9DB8]">·</span>
+                            <span className={BOOKING_STATE_LABELS[linkedBooking.state].colorClass}>
+                              {BOOKING_STATE_LABELS[linkedBooking.state].label}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-[#55547A] tabular-nums">
+                            Budget <strong className="font-mono text-[#17163F]">${linkedBooking.totalBudgetUsd.toLocaleString()} USD</strong>
+                            {linkedBooking.paymentPartnerHoldRef && (
+                              <>
+                                {' · '}Partner Hold{' '}
+                                <code className="font-mono text-[#17163F]">
+                                  {linkedBooking.paymentPartnerHoldRef}
+                                </code>
+                              </>
+                            )}
+                            {' · '}Brand Check &amp; approval here stay synced with Talent Market
+                          </p>
+                        </div>
+                        {onOpenTalentBooking && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenTalentBooking(linkedBooking.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D9D9E7] bg-white text-[#1B1464] hover:bg-[#F5F5FA] whitespace-nowrap shrink-0"
+                          >
+                            <UserCheck className="w-3.5 h-3.5 text-[#0071BC]" aria-hidden="true" />
+                            Open Booking &amp; Milestones
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        {linkedBooking.milestones.map((m) => (
+                          <div
+                            key={m.id}
+                            className="p-2.5 rounded-lg bg-white border border-[#ECECF5] flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#17163F] truncate">
+                                M{m.index} ({m.sharePct}%)
+                              </p>
+                              <p className="text-[11px] text-[#55547A] truncate">
+                                {m.status === 'approved_released'
+                                  ? 'Released'
+                                  : m.status === 'funded'
+                                    ? 'Partner Held'
+                                    : m.status === 'submitted'
+                                      ? 'Submitted'
+                                      : m.status === 'revision_requested'
+                                        ? 'Revision Req.'
+                                        : m.status === 'refunded'
+                                          ? 'Returned'
+                                          : 'Pending Hold'}
+                              </p>
+                            </div>
+                            <span className="font-mono font-bold text-[#17163F] tabular-nums shrink-0">
+                              ${m.amountUsd.toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 

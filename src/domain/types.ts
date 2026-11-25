@@ -518,6 +518,7 @@ export interface GidJob {
   brandCheck?: BrandCheckResult;
   overrideReason?: string;
   approvedAt?: string;
+  bookingId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -784,6 +785,397 @@ export interface BrandWorkspace {
   directoryListing?: DirectoryListingConfig;
   enterpriseMeta?: EnterpriseMeta;
   talentProfile?: JoistTalentProfile;
+  // Brand Cite (Mention & Citation Monitoring) + Digital Insights Reporting + Social Publisher + Talent Bookings + Agency Ops
+  brandCite?: BrandCiteState;
+  digitalInsights?: DigitalInsightsState;
+  socialPublisher?: SocialPublisherState;
+  talentBookings?: TalentBookingTransaction[];
+  agencyOps?: AgencyOpsState;
+  namingSuite?: NamingSuiteState;
+  brandAnalyzer?: BrandAnalyzerState;
+  biExplorer?: BiExplorerState;
+  dataConnectors?: DataConnectorHubState;
+}
+
+export type BrandCiteSourceType =
+  | 'web'
+  | 'news'
+  | 'maps_review'
+  | 'directory'
+  | 'forum';
+
+export type BrandCiteSentiment = 'positive' | 'neutral' | 'negative';
+export type BrandCiteAlignment = 'aligned' | 'mismatch' | 'review';
+
+export interface BrandCiteMention {
+  id: string;
+  title: string;
+  url: string;
+  domain: string;
+  sourceType: BrandCiteSourceType;
+  sentiment: BrandCiteSentiment;
+  linkStatus: 'linked' | 'unlinked';
+  alignment: BrandCiteAlignment;
+  alignmentNote: string;
+  excerpt: string;
+  matchedKeyword: string;
+  entityKind: 'brand' | 'rival';
+  entityName: string;
+  discoveredAt: string;
+  suggestedPillarId: PillarId;
+  savedAsProofItemId?: string;
+  sentToPlanStepId?: string;
+}
+
+export interface BrandCiteSnapshot {
+  id: string;
+  date: string; // YYYY-MM-DD
+  dateLabel: string;
+  brandMentions: number;
+  rivalMentions: number;
+  positiveCount: number;
+  neutralCount: number;
+  negativeCount: number;
+  sentimentScore: number; // -100..100
+}
+
+export type AiVisibilityPromptCategory =
+  | 'brand_discovery'
+  | 'category_recommendation'
+  | 'direct_vs_rival'
+  | 'trust_verification';
+
+export type AiVisibilityAlignmentStatus =
+  | 'accurate'
+  | 'partial'
+  | 'mismatch'
+  | 'not_cited';
+
+export interface AiVisibilityCitation {
+  title: string;
+  uri: string;
+  domain: string;
+}
+
+export interface AiVisibilityGap {
+  id: string;
+  kind: 'outdated_fact' | 'missing_proof' | 'competitor_bias' | 'unlinked_source';
+  title: string;
+  detail: string;
+  suggestedPillarId: PillarId;
+  sentToPlanStepId?: string;
+}
+
+export interface AiVisibilityCheckRecord {
+  id: string;
+  prompt: string;
+  category: AiVisibilityPromptCategory;
+  checkedAt: string;
+  brandMentioned: boolean;
+  rivalsMentioned: string[];
+  alignmentStatus: AiVisibilityAlignmentStatus;
+  visibilityScore: number; // 0..100 estimated readiness indicator (never alters IBE/Truth)
+  aiAnswerSummary: string;
+  comparisonSummary: string;
+  matchedBrandFacts: string[];
+  citations: AiVisibilityCitation[];
+  gaps: AiVisibilityGap[];
+}
+
+export interface BrandCiteState {
+  keywords: string[];
+  rivalNames: string[];
+  mentions: BrandCiteMention[];
+  snapshots: BrandCiteSnapshot[];
+  aiVisibilityChecks?: AiVisibilityCheckRecord[];
+  lastSweepAt?: string;
+}
+
+export type DigitalChannelPlatform =
+  | 'ga4_organic'
+  | 'google_search'
+  | 'meta_ads'
+  | 'tiktok_ads'
+  | 'youtube'
+  | 'email_direct';
+
+export type DigitalDataHealth = 'healthy' | 'warning' | 'stale';
+export type DigitalDateWindow = '7d' | '30d' | '90d';
+
+export interface DigitalChannelMetric {
+  id: string;
+  platform: DigitalChannelPlatform;
+  label: string;
+  paid: boolean;
+  spend: number;
+  revenue: number;
+  conversions: number;
+  sessions: number;
+  status: DigitalDataHealth;
+  lastSyncedAt: string;
+  notes?: string;
+}
+
+export interface DigitalPacingPoint {
+  dateLabel: string;
+  revenue: number;
+  spend: number;
+  target: number;
+}
+
+export interface DigitalAiBrief {
+  generatedAt: string;
+  headline: string;
+  summary: string;
+  actions: string[];
+}
+
+export interface DigitalInsightsState {
+  currency: string;
+  dateWindow: DigitalDateWindow;
+  monthlyTargetRevenue: number;
+  channels: DigitalChannelMetric[];
+  pacingSeries: DigitalPacingPoint[];
+  lastAiBrief?: DigitalAiBrief;
+}
+
+export type SocialChannelId =
+  | 'instagram'
+  | 'linkedin'
+  | 'x'
+  | 'threads'
+  | 'facebook'
+  | 'tiktok';
+
+export type SocialPostStatus =
+  | 'draft'
+  | 'in_review'
+  | 'scheduled'
+  | 'published'
+  | 'failed';
+
+export type SocialBridgeProvider = 'local' | 'postiz' | 'mixpost';
+
+export interface SocialHashtagGroup {
+  id: string;
+  name: string;
+  tags: string[];
+}
+
+export interface SocialScheduledPost {
+  id: string;
+  title: string;
+  caption: string;
+  channelVariations?: Partial<Record<SocialChannelId, string>>;
+  channels: SocialChannelId[];
+  hashtags: string[];
+  pillarId: PillarId;
+  scheduledFor: string; // ISO-8601 local/UTC datetime string (YYYY-MM-DDTHH:mm)
+  status: SocialPostStatus;
+  brandCheckPassed: boolean;
+  brandCheckSummary: string;
+  overrideReason?: string;
+  externalProvider?: SocialBridgeProvider;
+  externalPostId?: string;
+  externalError?: string;
+  publishedAt?: string;
+  loggedProofItemId?: string; // e.g., 'p6-02' when logged as Pillar 6 Activation proof
+  sourceCraftId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SocialPublisherState {
+  posts: SocialScheduledPost[];
+  hashtagGroups: SocialHashtagGroup[];
+  defaultTimeSlots: string[]; // e.g., ['Tue 09:00', 'Thu 18:00', 'Sat 10:00']
+  preferredProvider: SocialBridgeProvider;
+}
+
+// --- Talent Booking & Milestone Transaction Flow (Sharetribe Pattern) ---
+
+export type BookingTransactionState =
+  | 'inquiry_sent'
+  | 'quote_accepted'
+  | 'escrow_funded'
+  | 'in_progress'
+  | 'delivered'
+  | 'changes_requested'
+  | 'brand_checked'
+  | 'completed'
+  | 'cancelled';
+
+export type BookingMilestoneStatus =
+  | 'pending'
+  | 'funded'
+  | 'submitted'
+  | 'approved_released'
+  | 'revision_requested'
+  | 'refunded';
+
+export interface BookingMilestone {
+  id: string;
+  index: 1 | 2 | 3;
+  title: string;
+  deliverableExpectation: string;
+  sharePct: number;
+  amountUsd: number;
+  dueDate: string; // YYYY-MM-DD
+  status: BookingMilestoneStatus;
+  releasedAt?: string;
+  partnerRef?: string;
+}
+
+export interface BookingTimelineEvent {
+  id: string;
+  transition: string;
+  actor: 'owner' | 'talent' | 'system';
+  actorLabel: string;
+  timestamp: string;
+  note: string;
+}
+
+export interface BookingMessage {
+  id: string;
+  sender: 'owner' | 'talent';
+  senderName: string;
+  body: string;
+  sentAt: string;
+}
+
+export interface BookingReview {
+  ratingFidelity: number; // 1..5 Brand Heart adherence
+  ratingCommunication: number; // 1..5
+  ratingTimeliness: number; // 1..5
+  overallRating: number; // 1..5 rounded to 1 decimal
+  comment: string;
+  submittedAt: string;
+  reviewerLabel: string;
+}
+
+export interface TalentBookingTransaction {
+  id: string;
+  jobId: string;
+  talentId: string;
+  talentName: string;
+  talentRoleTitle: string;
+  talentCertificateCodes: string[];
+  pillarId: PillarId;
+  stepId: string;
+  linkedItemId?: string;
+  title: string;
+  currency: 'USD';
+  totalBudgetUsd: number;
+  platformServiceFeePct: number;
+  paymentPartnerLabel: string;
+  paymentPartnerHoldRef?: string;
+  targetStartDate: string; // YYYY-MM-DD
+  targetDeliveryDate: string; // YYYY-MM-DD
+  includesPrivateAnswers: boolean;
+  briefText: string;
+  state: BookingTransactionState;
+  milestones: BookingMilestone[];
+  timeline: BookingTimelineEvent[];
+  messages: BookingMessage[];
+  deliverySummary?: string;
+  deliveryUrl?: string;
+  deliveryColorsHex?: string[];
+  brandCheck?: BrandCheckResult;
+  overrideReason?: string;
+  approvedAssetId?: string;
+  review?: BookingReview;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Agency Deliverable, Time & Retainer Ops (Ever Gauzy Pattern) ---
+
+export type AgencyDeliverableStatus =
+  | 'planned'
+  | 'in_progress'
+  | 'client_review'
+  | 'approved';
+
+export type AgencyTimeEntryStatus = 'logged' | 'approved' | 'invoiced';
+
+export type AgencyInvoiceStatus = 'draft' | 'sent' | 'paid';
+
+export interface AgencyRetainerConfig {
+  active: boolean;
+  currency: 'USD';
+  monthlyFeeUsd: number;
+  includedHours: number;
+  overageRateUsd: number;
+  billingCycleDay: number; // 1..28
+  activeBillingMonth: string; // YYYY-MM
+  notes?: string;
+}
+
+export interface AgencyDeliverableItem {
+  id: string;
+  title: string;
+  pillarId: PillarId;
+  assignee: string;
+  status: AgencyDeliverableStatus;
+  dueDate: string; // YYYY-MM-DD
+  estimatedHours: number;
+  billable: boolean;
+  linkedGidJobId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgencyTimeEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  strategistName: string;
+  deliverableId?: string;
+  deliverableTitle: string;
+  pillarId: PillarId;
+  minutes: number; // 1..1440
+  billable: boolean;
+  hourlyRateUsd: number;
+  notes: string;
+  status: AgencyTimeEntryStatus;
+  invoiceId?: string;
+  createdAt: string;
+}
+
+export interface AgencyInvoiceLineItem {
+  id: string;
+  description: string;
+  quantityLabel: string;
+  unitRateUsd: number;
+  amountUsd: number;
+}
+
+export interface AgencyInvoiceRecord {
+  id: string;
+  invoiceNumber: string; // e.g., INV-202611-001
+  billingMonth: string; // YYYY-MM
+  issuedAt: string; // YYYY-MM-DD
+  dueDate: string; // YYYY-MM-DD
+  currency: 'USD';
+  retainerFeeUsd: number;
+  includedHours: number;
+  loggedBillableHours: number;
+  overageHours: number;
+  overageFeeUsd: number;
+  totalUsd: number;
+  status: AgencyInvoiceStatus;
+  lineItems: AgencyInvoiceLineItem[];
+  notes?: string;
+  sentAt?: string;
+  paidAt?: string;
+}
+
+export interface AgencyOpsState {
+  retainer: AgencyRetainerConfig;
+  deliverables: AgencyDeliverableItem[];
+  timeEntries: AgencyTimeEntry[];
+  invoices: AgencyInvoiceRecord[];
+  updatedAt: string;
 }
 
 export interface PillarScoreResult {
@@ -896,3 +1288,417 @@ export interface ShareSnapshot {
     proofLabel?: string;
   }>;
 }
+
+// ============================================================
+// Naming Suite (veyralabsgroup/naming-suite pattern)
+// ============================================================
+export type NamingDimensionId =
+  | 'memorability'
+  | 'distinctiveness'
+  | 'pronunciation'
+  | 'spelling'
+  | 'brandability'
+  | 'market_fit'
+  | 'domain_readiness'
+  | 'trademark_risk';
+
+export type NamingDimensionStatus = 'pass' | 'watch' | 'risk';
+export type NamingAuditVerdict = 'keep' | 'refine' | 'rebrand';
+export type NamingTerritory = 'evocative' | 'compound' | 'coined' | 'heritage';
+export type NamingArchitectureModel =
+  | 'branded_house'
+  | 'endorsed'
+  | 'sub_brand'
+  | 'house_of_brands';
+export type DomainCheckStatus = 'unchecked' | 'available' | 'taken' | 'unknown';
+
+export interface NamingDimensionScore {
+  id: NamingDimensionId;
+  label: string;
+  score: number; // 0-10
+  weight: number; // relative weight
+  status: NamingDimensionStatus;
+  rationale: string;
+}
+
+export interface NamingAuditFinding {
+  id: string;
+  dimensionId: NamingDimensionId;
+  severity: 'high' | 'medium' | 'low';
+  title: string;
+  recommendation: string;
+}
+
+export interface BrandNameAuditResult {
+  name: string;
+  slug: string;
+  overallScore: number; // 0-100
+  verdict: NamingAuditVerdict;
+  verdictLabel: 'Keep & Defend' | 'Refine & Differentiate' | 'Consider Rebrand';
+  verdictSummary: string;
+  dimensions: NamingDimensionScore[];
+  findings: NamingAuditFinding[];
+  rivalCollisions: Array<{ rivalName: string; similarityPct: number; reason: string }>;
+  territoryCoords: { x: number; y: number }; // x: -100 descriptive..+100 abstract, y: -100 classic..+100 modern
+  auditedAt: string;
+}
+
+export interface NamingDomainCheck {
+  domain: string;
+  tld: string;
+  status: DomainCheckStatus;
+  checkedAt?: string;
+}
+
+export interface NamingCandidate {
+  id: string;
+  name: string;
+  slug: string;
+  handle: string;
+  territory: NamingTerritory;
+  narrative: string;
+  overallScore: number;
+  verdict: NamingAuditVerdict;
+  dimensions: NamingDimensionScore[];
+  domains: NamingDomainCheck[];
+  territoryCoords: { x: number; y: number };
+  shortlisted: boolean;
+  createdAt: string;
+}
+
+export interface NamingGuideChecklistItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface BrandNamingGuide {
+  architectureModel: NamingArchitectureModel;
+  principles: string[];
+  approvedPatterns: string[];
+  antiPatterns: string[];
+  exampleNames: string[];
+  checklist: NamingGuideChecklistItem[];
+  updatedAt: string;
+}
+
+export interface NamingSuiteState {
+  lastAudit: BrandNameAuditResult | null;
+  candidates: NamingCandidate[];
+  namingGuide: BrandNamingGuide;
+  updatedAt: string;
+}
+
+// ============================================================
+// Brand Archetype Analyzer & Living Guidelines Generator
+// (brand-analyzer skill pattern)
+// ============================================================
+export type BrandArchetypeId =
+  | 'caregiver'
+  | 'everyman'
+  | 'lover'
+  | 'ruler'
+  | 'creator'
+  | 'innocent'
+  | 'sage'
+  | 'explorer'
+  | 'magician'
+  | 'hero'
+  | 'outlaw'
+  | 'jester';
+
+export type ArchetypeQuadrantId =
+  | 'belonging'
+  | 'mastery'
+  | 'independence'
+  | 'boldness';
+
+export interface BrandArchetypeScore {
+  id: BrandArchetypeId;
+  name: string;
+  quadrant: ArchetypeQuadrantId;
+  score: number; // 0..100 normalized affinity
+  matchedSignals: string[];
+}
+
+export interface BrandArchetypeProfile {
+  primaryId: BrandArchetypeId;
+  secondaryId: BrandArchetypeId;
+  blendRatio: '60/40' | '70/30' | '80/20';
+  isCustomOverride: boolean;
+  positioningNotes: string;
+  scores: BrandArchetypeScore[];
+  evidenceSummary: string[];
+  analyzedAt: string;
+}
+
+export type TouchpointChannel = 'digital' | 'physical';
+export type TouchpointConsistencyStatus = 'aligned' | 'drift' | 'off_brand';
+
+export interface TouchpointAuditIssue {
+  id: string;
+  kind: 'verbal' | 'visual';
+  severity: 'high' | 'medium';
+  message: string;
+  fix: string;
+}
+
+export interface TouchpointAuditEntry {
+  id: string;
+  name: string;
+  channel: TouchpointChannel;
+  locationLabel: string; // e.g., "Homepage Hero", "Reception Desk Card"
+  copySample: string;
+  colorsUsedHex: string[];
+  fontsUsed: string;
+  verbalScore: number; // 0..100
+  visualScore: number; // 0..100
+  overallScore: number; // 0..100
+  status: TouchpointConsistencyStatus;
+  issues: TouchpointAuditIssue[];
+  sentToPlanStepId?: string;
+  auditedAt: string;
+}
+
+export type RoadmapPhaseId = 'phase_1_30d' | 'phase_2_60d' | 'phase_3_90d';
+
+export interface GuidelinesRoadmapItem {
+  id: string;
+  phase: RoadmapPhaseId;
+  title: string;
+  ownerRole: 'Owner' | 'Helper' | 'Team' | 'Designer';
+  pillarId: PillarId;
+  deliverable: string;
+  done: boolean;
+}
+
+export interface BrandAnalyzerState {
+  archetypeProfile: BrandArchetypeProfile;
+  touchpoints: TouchpointAuditEntry[];
+  roadmap: GuidelinesRoadmapItem[];
+  guidelinesVersion: number;
+  lastExportedAt?: string;
+  updatedAt: string;
+}
+
+// ============================================================
+// Custom BI Chart & Executive Dashboard Builder
+// (Apache Superset pattern — plugs into Digital Insights & Enterprise Studio)
+// ============================================================
+export type BiDatasetId =
+  | 'brand_pillars'
+  | 'truth_trends'
+  | 'brand_cite'
+  | 'retainer_ops'
+  | 'channel_economics'
+  | 'multi_brand';
+
+export type BiChartType =
+  | 'trend'
+  | 'bar'
+  | 'scatter'
+  | 'pillar_heatmap'
+  | 'multi_brand';
+
+export type BiMetricId =
+  | 'ibe_score'
+  | 'truth_index'
+  | 'pillar_pct'
+  | 'earned_points'
+  | 'truth_share'
+  | 'proven_count'
+  | 'gap_count'
+  | 'sentiment_score'
+  | 'positive_mentions'
+  | 'negative_mentions'
+  | 'citation_count'
+  | 'share_of_voice'
+  | 'retainer_burn_pct'
+  | 'hours_logged'
+  | 'hours_remaining'
+  | 'open_deliverables'
+  | 'revenue'
+  | 'spend'
+  | 'roas'
+  | 'conversions'
+  | 'expired_proofs';
+
+export type BiDimensionId =
+  | 'pillar'
+  | 'force'
+  | 'period'
+  | 'source'
+  | 'sentiment'
+  | 'channel'
+  | 'channel_type'
+  | 'brand'
+  | 'brand_type'
+  | 'earned_floor';
+
+export type BiDateWindow = '7d' | '30d' | '90d' | 'all';
+export type BiSortOrder = 'value_desc' | 'value_asc' | 'label_asc';
+export type BiDashboardAudience = 'founder' | 'agency' | 'enterprise';
+
+export interface BiFilterConfig {
+  brandIds: string[]; // empty = all brands in workspace list
+  brandType: 'all' | BrandType;
+  force: 'all' | ForceId;
+  minIbeScore: number; // 0..100
+  dateWindow: BiDateWindow;
+}
+
+export interface BiChartConfig {
+  dataset: BiDatasetId;
+  chartType: BiChartType;
+  primaryMetric: BiMetricId;
+  secondaryMetric?: BiMetricId;
+  dimension: BiDimensionId;
+  filters: BiFilterConfig;
+  sortBy: BiSortOrder;
+  limit: number;
+}
+
+export interface BiSavedChart {
+  id: string;
+  title: string;
+  subtitle: string;
+  config: BiChartConfig;
+  span: 'half' | 'full';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BiExecutiveDashboard {
+  id: string;
+  name: string;
+  description: string;
+  audience: BiDashboardAudience;
+  chartIds: string[];
+  updatedAt: string;
+}
+
+export interface BiExplorerState {
+  activeDashboardId: string;
+  savedCharts: BiSavedChart[];
+  dashboards: BiExecutiveDashboard[];
+  updatedAt: string;
+}
+
+// ============================================================
+// Data Connector Hub & Proof Sync Pipelines
+// (Airbyte pattern — plugs into Outside Proof, Brand Cite, & Share & AI Plug)
+// ============================================================
+export type ConnectorSourceType =
+  | 'rss_news'
+  | 'reviews_feed'
+  | 'webhook_ingest'
+  | 'csv_json_feed'
+  | 'social_web_metrics';
+
+export type ConnectorConnectionMode =
+  | 'live_url'
+  | 'inline_payload'
+  | 'webhook_push'
+  | 'sample_stream';
+
+export type ConnectorAuthType =
+  | 'none'
+  | 'bearer_token'
+  | 'api_key_header'
+  | 'basic_auth';
+
+export type ConnectorSyncSchedule = 'manual' | 'hourly' | 'daily' | 'weekly';
+export type ConnectorSyncMode = 'incremental_dedup' | 'full_refresh';
+export type ConnectorStatus = 'active' | 'paused' | 'error';
+
+export type ConnectorDestinationTarget =
+  | 'brand_cite_mentions'
+  | 'outside_proof_mentions'
+  | 'pillar_proof_records'
+  | 'dual_cite_and_proof';
+
+export type ConnectorHealthState = 'healthy' | 'degraded' | 'failing' | 'idle';
+
+export interface ConnectorStreamField {
+  name: string;
+  inferredType: 'string' | 'number' | 'date' | 'url' | 'boolean';
+  sampleValue: string;
+}
+
+export interface ConnectorFieldMapping {
+  titleField: string;
+  urlField: string;
+  excerptField: string;
+  dateField: string;
+  authorField?: string;
+  ratingField?: string;
+  themeField?: string;
+  sentimentField?: string;
+}
+
+export interface ConnectorPipeline {
+  id: string;
+  name: string;
+  description: string;
+  sourceType: ConnectorSourceType;
+  connectionMode: ConnectorConnectionMode;
+  endpointUrl: string;
+  inlinePayload?: string;
+  webhookToken?: string;
+  authType?: ConnectorAuthType;
+  authHeaderName?: string;
+  authHint?: string;
+  authVerifiedAt?: string;
+  autoIngest?: boolean;
+  streamName: string;
+  cursorField: string;
+  primaryKeyField: string;
+  discoveredFields: ConnectorStreamField[];
+  fieldMapping: ConnectorFieldMapping;
+  destination: ConnectorDestinationTarget;
+  defaultPillarId: PillarId;
+  targetProofItemId?: string;
+  syncMode: ConnectorSyncMode;
+  schedule: ConnectorSyncSchedule;
+  status: ConnectorStatus;
+  lastSyncedAt?: string;
+  lastCursorValue?: string;
+  totalRecordsSynced: number;
+  consecutiveFailures: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConnectorSyncLogLine {
+  level: 'info' | 'warn' | 'error';
+  message: string;
+}
+
+export interface ConnectorSyncRun {
+  id: string;
+  connectorId: string;
+  connectorName: string;
+  sourceType: ConnectorSourceType;
+  destination: ConnectorDestinationTarget;
+  trigger: 'manual' | 'live_fetch' | 'webhook' | 'inline_import' | 'auto_schedule';
+  status: 'succeeded' | 'partial' | 'failed';
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  recordsRead: number;
+  recordsInsertedBrandCite: number;
+  recordsInsertedOutsideProof: number;
+  recordsAttachedPillarProof: number;
+  recordsSkippedDedup: number;
+  recordsRejected: number;
+  errorMessage?: string;
+  logs: ConnectorSyncLogLine[];
+}
+
+export interface DataConnectorHubState {
+  connectors: ConnectorPipeline[];
+  syncLogs: ConnectorSyncRun[];
+  autoIngestEnabled?: boolean;
+  updatedAt: string;
+}
+

@@ -181,7 +181,7 @@ export function RivalsView({
         `Scanned public presentation signals for ${rival.name}. Scanned cells are labeled Verified; security checks are excluded per BrandJoist rules.`
       );
     } catch {
-      setFormError('Could not reach the public scan gateway right now.');
+      setFormError('Could not reach the Brand Cite gateway right now.');
     } finally {
       setScanningId(null);
     }
@@ -467,7 +467,7 @@ export function RivalsView({
                     </p>
                     <p className="text-xs text-[#55547A]">
                       {RIVAL_KIND_LABELS[lead.rivalKind].label} · Source:{' '}
-                      {lead.source === 'verified' ? 'Verified public scan' : 'Owner opinion'}
+                      {lead.source === 'verified' ? 'Verified Brand Cite' : 'Owner opinion'}
                     </p>
                   </div>
                   <button

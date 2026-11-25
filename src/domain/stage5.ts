@@ -83,7 +83,7 @@ export const SEEDED_JOIST_TALENTS: JoistTalentProfile[] = [
     displayName: 'Reza Mahendra',
     roleTitle: 'Web Speed, Mobile & Direct Booking Builder',
     region: 'Remote · Global',
-    bio: 'Fixes mobile layouts, HTTPS hygiene, accessible image descriptions, and direct booking links so Public Scans pass cleanly.',
+    bio: 'Fixes mobile layouts, HTTPS hygiene, accessible image descriptions, and direct booking links so Brand Cite checks pass cleanly.',
     specialtyPillars: ['technology', 'security_trust'],
     brandTypes: ['hospitality', 'food_drink', 'general'],
     certifiedPillarIds: ['technology', 'security_trust', 'market_plan'],

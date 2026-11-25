@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   Layers,
+  LayoutDashboard,
   Plug,
   ShieldCheck,
 } from 'lucide-react';
@@ -15,7 +16,9 @@ import {
   evaluatePortfolioRollup,
   formatAuditLogCsv,
 } from '../domain/stage5';
+import { BiExplorerView } from './BiExplorerView';
 import type {
+  BiExplorerState,
   BrandWorkspace,
   EnterpriseMeta,
   EnterpriseStandardRule,
@@ -26,6 +29,7 @@ interface EnterpriseStudioViewProps {
   activeWorkspace: BrandWorkspace;
   onSelectWorkspace: (workspaceId: string) => void;
   onUpdateEnterpriseMeta: (next: EnterpriseMeta, summary: string) => void;
+  onUpdateBiExplorer?: (next: BiExplorerState, summary: string) => void;
   onLoadSampleGroup: () => void;
   onOpenShareAiPlug?: () => void;
 }
@@ -35,9 +39,11 @@ export function EnterpriseStudioView({
   activeWorkspace,
   onSelectWorkspace,
   onUpdateEnterpriseMeta,
+  onUpdateBiExplorer,
   onLoadSampleGroup,
   onOpenShareAiPlug,
 }: EnterpriseStudioViewProps) {
+  const [studioMode, setStudioMode] = useState<'governance' | 'bi'>('governance');
   const currentMeta: EnterpriseMeta = activeWorkspace.enterpriseMeta ?? {
     groupName: `${activeWorkspace.name} Group`,
     locationCode: 'HQ-01',
@@ -183,6 +189,60 @@ export function EnterpriseStudioView({
 
   return (
     <div className="space-y-6">
+      {/* Enterprise Studio Mode Switcher: Portfolio Governance vs Executive BI Dashboards */}
+      <div className="bg-white border border-[#D9D9E7] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#F5F5FA] border border-[#ECECF5] p-1">
+          <button
+            type="button"
+            data-testid="enterprise-tab-governance"
+            onClick={() => setStudioMode('governance')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              studioMode === 'governance'
+                ? 'bg-[#1B1464] text-white'
+                : 'text-[#55547A] hover:text-[#17163F]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+            Portfolio Governance &amp; Audit
+          </button>
+          <button
+            type="button"
+            data-testid="enterprise-tab-bi"
+            onClick={() => setStudioMode('bi')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              studioMode === 'bi'
+                ? 'bg-[#1B1464] text-white'
+                : 'text-[#55547A] hover:text-[#17163F]'
+            }`}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
+            Executive BI Dashboards
+          </button>
+        </div>
+        <p className="text-[11px] text-[#55547A]">
+          {studioMode === 'bi'
+            ? 'Multi-brand Superset BI board: compare IBE, Truth Index, Brand Cite sentiment, and retainer burn.'
+            : 'Shared Brand Standards, portfolio roll-up health, and tamper-clean audit log exports.'}
+        </p>
+      </div>
+
+      {studioMode === 'bi' ? (
+        <BiExplorerView
+          workspaces={workspaces}
+          activeWorkspace={activeWorkspace}
+          onUpdateBiExplorer={
+            onUpdateBiExplorer ??
+            (() => {
+              // fallback no-op if callback omitted
+            })
+          }
+          onLoadSampleGroup={onLoadSampleGroup}
+          defaultAudience="enterprise"
+          initialSubView="dashboards"
+          surfaceContext="enterprise_studio"
+        />
+      ) : (
+        <>
       {/* Header & Portfolio Roll-Up KPIs */}
       <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
@@ -515,6 +575,8 @@ export function EnterpriseStudioView({
           </table>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -106,8 +106,18 @@ export function loadWorkspaces(): { workspaces: BrandWorkspace[]; activeId: stri
               !w.gidJobs ||
               !w.academyProgress ||
               !w.directoryListing ||
-              !w.enterpriseMeta)
+              !w.enterpriseMeta ||
+              !w.brandCite ||
+              !w.brandCite.aiVisibilityChecks ||
+              !w.digitalInsights ||
+              !w.socialPublisher ||
+              !w.talentBookings ||
+              !w.agencyOps)
           ) {
+            const existingJobIds = new Set((w.gidJobs ?? []).map((j) => j.id));
+            const missingSeedJobs = (sampleDefaults.gidJobs ?? []).filter(
+              (j) => j.bookingId && !existingJobIds.has(j.id)
+            );
             return {
               ...w,
               websiteUrl: w.websiteUrl ?? sampleDefaults.websiteUrl,
@@ -124,11 +134,30 @@ export function loadWorkspaces(): { workspaces: BrandWorkspace[]; activeId: stri
               agencyMeta: w.agencyMeta ?? sampleDefaults.agencyMeta,
               aiPlug: w.aiPlug ?? sampleDefaults.aiPlug,
               shareSettings: w.shareSettings ?? sampleDefaults.shareSettings,
-              gidJobs: w.gidJobs ?? sampleDefaults.gidJobs,
+              gidJobs: w.gidJobs
+                ? [...missingSeedJobs, ...w.gidJobs]
+                : sampleDefaults.gidJobs,
               brandAssets: w.brandAssets ?? sampleDefaults.brandAssets,
               academyProgress: w.academyProgress ?? sampleDefaults.academyProgress,
               directoryListing: w.directoryListing ?? sampleDefaults.directoryListing,
               enterpriseMeta: w.enterpriseMeta ?? sampleDefaults.enterpriseMeta,
+              brandCite: w.brandCite
+                ? {
+                    ...w.brandCite,
+                    aiVisibilityChecks:
+                      w.brandCite.aiVisibilityChecks ??
+                      sampleDefaults.brandCite?.aiVisibilityChecks ??
+                      [],
+                  }
+                : sampleDefaults.brandCite,
+              digitalInsights: w.digitalInsights ?? sampleDefaults.digitalInsights,
+              socialPublisher: w.socialPublisher ?? sampleDefaults.socialPublisher,
+              talentBookings: w.talentBookings ?? sampleDefaults.talentBookings,
+              agencyOps: w.agencyOps ?? sampleDefaults.agencyOps,
+              namingSuite: w.namingSuite,
+              brandAnalyzer: w.brandAnalyzer,
+              biExplorer: w.biExplorer,
+              dataConnectors: w.dataConnectors,
             };
           }
           return {
@@ -173,6 +202,12 @@ export function loadWorkspaces(): { workspaces: BrandWorkspace[]; activeId: stri
               publicStorySummary: '',
             },
             enterpriseMeta: w.enterpriseMeta ?? sampleDefaults.enterpriseMeta,
+            talentBookings: Array.isArray(w.talentBookings) ? w.talentBookings : [],
+            agencyOps: w.agencyOps,
+            namingSuite: w.namingSuite,
+            brandAnalyzer: w.brandAnalyzer,
+            biExplorer: w.biExplorer,
+            dataConnectors: w.dataConnectors,
           };
         });
         const activeId =
@@ -373,6 +408,11 @@ export function parseImportedWorkspaceJson(raw: string): BrandWorkspace | null {
       rivals: Array.isArray(ws.rivals) ? ws.rivals : [],
       outsideProof: ws.outsideProof,
       agencyMeta: ws.agencyMeta,
+      agencyOps: ws.agencyOps,
+      namingSuite: ws.namingSuite,
+      brandAnalyzer: ws.brandAnalyzer,
+      biExplorer: ws.biExplorer,
+      dataConnectors: ws.dataConnectors,
       aiPlug: ws.aiPlug,
       shareSettings: ws.shareSettings,
     };

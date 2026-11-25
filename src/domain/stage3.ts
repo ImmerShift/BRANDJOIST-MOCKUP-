@@ -446,14 +446,14 @@ export function buildFourMirrorsSummary(
     {
       id: 'data',
       title: 'The data says',
-      sourceLabel: 'Public Presence Scan',
+      sourceLabel: 'Brand Cite',
       headline:
         scanFindings.length > 0
           ? `${scanFound} of ${scanFindings.length} live public signals verified`
-          : 'No live public website scan saved yet',
+          : 'No live Brand Cite check saved yet',
       detail: workspace.lastScan
-        ? `Last scanned ${workspace.lastScan.finalUrl} on ${workspace.lastScan.scannedAt.slice(0, 10)}.`
-        : 'Run Public Scan to compare your live website against your Brand Heart claims.',
+        ? `Last checked ${workspace.lastScan.finalUrl} on ${workspace.lastScan.scannedAt.slice(0, 10)}.`
+        : 'Run Brand Cite to compare your live website against your Brand Heart claims.',
       status:
         scanFindings.length === 0
           ? 'waiting'
@@ -977,14 +977,14 @@ export const STAR_CATALOG: StarItemTemplate[] = [
     subSection: 'Reliable Digital Backbone',
     kind: 'checklist',
     title: '12-month website uptime, HTTPS & mobile hygiene record',
-    prompt: 'Keep four quarterly Public Presence Scans on file confirming HTTPS, mobile viewport, and fast contact paths.',
-    howToProve: 'Attach quarterly Public Scan records.',
+    prompt: 'Keep four quarterly Brand Cite records on file confirming HTTPS, mobile viewport, and fast contact paths.',
+    howToProve: 'Attach quarterly Brand Cite records.',
     appliesTo: ['hospitality', 'food_drink', 'general'],
     defaultShelfLifeDays: 180,
     impact: 4,
     effort: 2,
     whyItMatters: 'Quiet digital reliability builds trust before a customer ever speaks to you.',
-    firstMove: 'Run a fresh Public Scan and confirm every live signal into your Brand Heart.',
+    firstMove: 'Run a fresh Brand Cite check and confirm every live signal into your Brand Heart.',
     timeEstimate: '30 mins',
   },
   {

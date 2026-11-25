@@ -14,7 +14,9 @@ import {
   Terminal,
   Upload,
   Users,
+  Workflow,
 } from 'lucide-react';
+import { getWorkspaceDataConnectors } from '../domain/dataConnectors';
 import { evaluateWorkspace, PILLARS } from '../domain/scoring';
 import { SEED_CATALOG } from '../domain/seedCatalog';
 import { buildAiPlugReadPayload, generateAiPlugKey } from '../domain/stage3';
@@ -31,11 +33,13 @@ import {
   syncAiPlugToGateway,
   type ExternalReportBackItem,
 } from '../services/aiPlugClient';
+import { DataConnectorHubView, type DataConnectorSyncCommit } from './DataConnectorHubView';
 import type {
   AiPlugAccessLog,
   AiPlugConfig,
   BrandCheckResult,
   BrandWorkspace,
+  DataConnectorHubState,
   PillarId,
   ShareSettings,
   ShareSnapshot,
@@ -53,6 +57,9 @@ interface ShareExportViewProps {
   onPreviewSharedSnapshot: (snapshot: ShareSnapshot) => void;
   onImportWorkspace: (ws: BrandWorkspace) => void;
   onOpenHelperSettings: () => void;
+  onUpdateDataConnectors?: (next: DataConnectorHubState, summary: string) => void;
+  onCommitConnectorSync?: (commit: DataConnectorSyncCommit) => void;
+  onJumpToMission?: (pillarId: PillarId, itemId?: string) => void;
 }
 
 const DEFAULT_SHARE_SETTINGS: ShareSettings = {
@@ -73,7 +80,12 @@ export function ShareExportView({
   onPreviewSharedSnapshot,
   onImportWorkspace,
   onOpenHelperSettings,
+  onUpdateDataConnectors,
+  onCommitConnectorSync,
+  onJumpToMission,
 }: ShareExportViewProps) {
+  const [surfaceMode, setSurfaceMode] = useState<'share_plug' | 'connectors'>('share_plug');
+  const connectorHub = useMemo(() => getWorkspaceDataConnectors(workspace), [workspace]);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedPlugJson, setCopiedPlugJson] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
@@ -549,8 +561,68 @@ export function ShareExportView({
 
   return (
     <div className="space-y-6">
-      {/* Read-Only Share Link + Selective Pillars & Expiry (SRS Ch. 28) */}
-      <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
+      {/* Mode Switcher: Share Link & AI Plug vs Data Connector Hub & Webhooks */}
+      {onUpdateDataConnectors && onCommitConnectorSync && (
+        <div
+          role="tablist"
+          aria-label="Share, AI Plug, and Data Connector sections"
+          className="flex flex-wrap items-center gap-2 border-b border-[#D9D9E7] pb-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={surfaceMode === 'share_plug'}
+            onClick={() => setSurfaceMode('share_plug')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              surfaceMode === 'share_plug'
+                ? 'bg-[#1B1464] text-white'
+                : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+            }`}
+          >
+            <Plug
+              className={`w-3.5 h-3.5 ${
+                surfaceMode === 'share_plug' ? 'text-[#FBB03B]' : 'text-[#0071BC]'
+              }`}
+              aria-hidden="true"
+            />
+            Share Link &amp; AI Plug
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            data-testid="share-tab-connectors"
+            aria-selected={surfaceMode === 'connectors'}
+            onClick={() => setSurfaceMode('connectors')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              surfaceMode === 'connectors'
+                ? 'bg-[#1B1464] text-white'
+                : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+            }`}
+          >
+            <Workflow
+              className={`w-3.5 h-3.5 ${
+                surfaceMode === 'connectors' ? 'text-[#FBB03B]' : 'text-[#0071BC]'
+              }`}
+              aria-hidden="true"
+            />
+            Data Connector Hub &amp; Webhooks ({connectorHub.connectors.length})
+          </button>
+        </div>
+      )}
+
+      {surfaceMode === 'connectors' && onUpdateDataConnectors && onCommitConnectorSync ? (
+        <DataConnectorHubView
+          workspace={workspace}
+          contextSurface="share_ai_plug"
+          onUpdateDataConnectors={onUpdateDataConnectors}
+          onCommitConnectorSync={onCommitConnectorSync}
+          onJumpToMission={onJumpToMission}
+        />
+      ) : (
+        <>
+          {/* Read-Only Share Link + Selective Pillars & Expiry (SRS Ch. 28) */}
+          <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-[#0071BC]">
@@ -1260,6 +1332,8 @@ export function ShareExportView({
           </p>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -8,13 +8,19 @@ import {
   Plus,
   ShieldCheck,
   Users,
+  Workflow,
 } from 'lucide-react';
 import { PILLARS } from '../domain/scoring';
+import {
+  computeConnectorHealthSummary,
+  getWorkspaceDataConnectors,
+} from '../domain/dataConnectors';
 import {
   buildWatchAlerts,
   evaluateInsideCheck,
   evaluateReviewsAndMentions,
 } from '../domain/stage3';
+import { DataConnectorHubView, type DataConnectorSyncCommit } from './DataConnectorHubView';
 import { WatchDigestPanel } from './WatchDigestPanel';
 import { InsideCheckLinkCard } from './InsideCheckLinkCard';
 import type { PublicInsideCheckSurvey } from '../domain/insideCheckLink';
@@ -22,6 +28,7 @@ import type {
   BrandScoreSummary,
   BrandWorkspace,
   CustomPlanStep,
+  DataConnectorHubState,
   DigestDeliveryRecord,
   GhostBuyerVisit,
   InsideCheckLinkSettings,
@@ -48,6 +55,9 @@ interface OutsideProofViewProps {
   ) => Promise<void> | void;
   onPreviewInsideCheck?: (survey: PublicInsideCheckSurvey) => void;
   onSyncInsideCheckSubmissions?: () => Promise<void> | void;
+  onUpdateDataConnectors?: (next: DataConnectorHubState, summary: string) => void;
+  onCommitConnectorSync?: (commit: DataConnectorSyncCommit) => void;
+  onJumpToMission?: (pillarId: PillarId, itemId?: string) => void;
 }
 
 const DEFAULT_OUTSIDE: OutsideProofData = {
@@ -74,9 +84,19 @@ export function OutsideProofView({
   onSaveInsideCheckLink,
   onPreviewInsideCheck,
   onSyncInsideCheckSubmissions,
+  onUpdateDataConnectors,
+  onCommitConnectorSync,
+  onJumpToMission,
 }: OutsideProofViewProps) {
   const outside = workspace.outsideProof ?? DEFAULT_OUTSIDE;
-  const [subTab, setSubTab] = useState<'reviews' | 'inside' | 'ghost' | 'watch'>('reviews');
+  const connectorHub = useMemo(() => getWorkspaceDataConnectors(workspace), [workspace]);
+  const connectorHealth = useMemo(
+    () => computeConnectorHealthSummary(connectorHub),
+    [connectorHub]
+  );
+  const [subTab, setSubTab] = useState<'reviews' | 'inside' | 'ghost' | 'watch' | 'connectors'>(
+    'reviews'
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -280,7 +300,7 @@ export function OutsideProofView({
               Verify your Brand Heart against outside reality through public mentions, anonymous staff Inside Checks, Ghost Buyer visits, and Watch reminders.
             </p>
           </div>
-          <div className="grid grid-cols-3 gap-3 text-center shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center shrink-0">
             <div className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
               <p className="text-[11px] text-[#55547A]">Reviews</p>
               <p className="font-mono text-base font-bold text-[#1B1464] tabular-nums">
@@ -301,6 +321,24 @@ export function OutsideProofView({
                 {watchAlerts.length}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setSubTab('connectors')}
+              className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5] hover:border-[#1B1464] transition-colors text-center"
+            >
+              <p className="text-[11px] text-[#55547A]">Sync Health</p>
+              <p
+                className={`font-mono text-base font-bold tabular-nums ${
+                  connectorHealth.overallHealth === 'failing'
+                    ? 'text-[#C22F2F]'
+                    : connectorHealth.overallHealth === 'degraded'
+                      ? 'text-[#8A5A00]'
+                      : 'text-[#167A4D]'
+                }`}
+              >
+                {connectorHealth.successRatePct}%
+              </p>
+            </button>
           </div>
         </div>
 
@@ -311,11 +349,13 @@ export function OutsideProofView({
               ['inside', `Inside Check — Staff (${outside.insideChecks.length})`, Users],
               ['ghost', `Ghost Buyer (${outside.ghostBuyerVisits.length})`, Eye],
               ['watch', `Watch & Reminders (${watchAlerts.length})`, Bell],
+              ['connectors', `Data Connector Hub (${connectorHub.connectors.length})`, Workflow],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
               key={id}
               type="button"
+              data-testid={id === 'connectors' ? 'outside-tab-connectors' : undefined}
               onClick={() => {
                 setSubTab(id);
                 setErrorMsg(null);
@@ -925,6 +965,17 @@ export function OutsideProofView({
           watchAlerts={watchAlerts}
           onUpdateWatch={handleUpdateWatch}
           onRecordDigestDelivery={handleRecordDigestDelivery}
+        />
+      )}
+
+      {/* TAB 5: DATA CONNECTOR HUB & PROOF SYNC PIPELINES */}
+      {subTab === 'connectors' && onUpdateDataConnectors && onCommitConnectorSync && (
+        <DataConnectorHubView
+          workspace={workspace}
+          contextSurface="outside_proof"
+          onUpdateDataConnectors={onUpdateDataConnectors}
+          onCommitConnectorSync={onCommitConnectorSync}
+          onJumpToMission={onJumpToMission}
         />
       )}
     </div>

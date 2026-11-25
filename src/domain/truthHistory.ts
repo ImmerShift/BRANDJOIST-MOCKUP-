@@ -4,9 +4,24 @@ export type TruthHistoryFilter = 'all' | WorkspaceRole;
 export type TruthScaleMode = 'full' | 'zoom';
 export type TruthSeriesVisibility = 'both' | 'truth' | 'ibe';
 
+export type TruthChangeKind =
+  | 'baseline'
+  | 'significant_gain'
+  | 'significant_drop'
+  | 'steady_gain'
+  | 'minor_dip'
+  | 'unchanged';
+
+export interface TruthChangeSignal {
+  kind: TruthChangeKind;
+  label: string;
+  isSignificant: boolean;
+}
+
 export interface TruthHistoryPoint {
   id: string;
   version: number;
+  prevVersion: number | null;
   timestamp: string;
   timestampMs: number;
   isoDate: string;
@@ -17,6 +32,60 @@ export interface TruthHistoryPoint {
   ibeScore: number;
   deltaFromPrev: number | null;
   ibeDeltaFromPrev: number | null;
+  changeSignal: TruthChangeSignal;
+}
+
+export const SIGNIFICANT_TRUTH_DELTA = 5.0;
+export const SIGNIFICANT_IBE_DELTA = 3.0;
+
+export function classifyTruthScoreChange(
+  deltaFromPrev: number | null,
+  ibeDeltaFromPrev: number | null
+): TruthChangeSignal {
+  if (deltaFromPrev === null && ibeDeltaFromPrev === null) {
+    return { kind: 'baseline', label: 'Baseline record', isSignificant: false };
+  }
+
+  const truthDelta = deltaFromPrev ?? 0;
+  const ibeDelta = ibeDeltaFromPrev ?? 0;
+
+  const isSigDrop =
+    truthDelta <= -SIGNIFICANT_TRUTH_DELTA || ibeDelta <= -SIGNIFICANT_IBE_DELTA;
+  const isSigGain =
+    truthDelta >= SIGNIFICANT_TRUTH_DELTA || ibeDelta >= SIGNIFICANT_IBE_DELTA;
+
+  if (isSigDrop && !isSigGain) {
+    return { kind: 'significant_drop', label: 'Significant drop', isSignificant: true };
+  }
+  if (isSigGain && !isSigDrop) {
+    return { kind: 'significant_gain', label: 'Significant jump', isSignificant: true };
+  }
+  if (isSigGain && isSigDrop) {
+    // Mixed large divergence: lean toward the larger absolute normalized move
+    return Math.abs(truthDelta) / SIGNIFICANT_TRUTH_DELTA >=
+      Math.abs(ibeDelta) / SIGNIFICANT_IBE_DELTA
+      ? truthDelta >= 0
+        ? { kind: 'significant_gain', label: 'Significant jump', isSignificant: true }
+        : { kind: 'significant_drop', label: 'Significant drop', isSignificant: true }
+      : ibeDelta >= 0
+        ? { kind: 'significant_gain', label: 'Significant jump', isSignificant: true }
+        : { kind: 'significant_drop', label: 'Significant drop', isSignificant: true };
+  }
+
+  if (truthDelta < 0 || ibeDelta < 0) {
+    if (truthDelta <= 0 && ibeDelta <= 0) {
+      return { kind: 'minor_dip', label: 'Minor dip', isSignificant: false };
+    }
+    return truthDelta + ibeDelta >= 0
+      ? { kind: 'steady_gain', label: 'Steady gain', isSignificant: false }
+      : { kind: 'minor_dip', label: 'Minor dip', isSignificant: false };
+  }
+
+  if (truthDelta > 0 || ibeDelta > 0) {
+    return { kind: 'steady_gain', label: 'Steady gain', isSignificant: false };
+  }
+
+  return { kind: 'unchanged', label: 'No score change', isSignificant: false };
 }
 
 export interface TruthHistorySummary {
@@ -85,7 +154,7 @@ export function buildTruthHistorySeries(
         isoDate,
         baseDateLabel: formatUtcShortDate(ms),
         actor: entry.actor,
-        summary: entry.summary || 'Brand Heart update recorded.',
+        summary: entry.summary?.trim() || 'Brand Heart update recorded.',
         truthIndex: clampScore(entry.truthIndex),
         ibeScore: clampScore(entry.ibeScore),
       };
@@ -107,6 +176,7 @@ export function buildTruthHistorySeries(
     return {
       id: item.id,
       version: item.version,
+      prevVersion: prev !== null ? prev.version : null,
       timestamp: item.timestamp,
       timestampMs: item.timestampMs,
       isoDate: item.isoDate,
@@ -117,6 +187,7 @@ export function buildTruthHistorySeries(
       ibeScore: item.ibeScore,
       deltaFromPrev,
       ibeDeltaFromPrev,
+      changeSignal: classifyTruthScoreChange(deltaFromPrev, ibeDeltaFromPrev),
     };
   });
 }

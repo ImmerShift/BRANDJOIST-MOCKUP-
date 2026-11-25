@@ -31,6 +31,7 @@ import {
   UserCheck,
   BookOpen,
   Layers,
+  BarChart3,
 } from 'lucide-react';
 import { auth, FOUNDER_ADMIN_EMAIL, googleProvider } from './firebase';
 import {
@@ -65,7 +66,7 @@ import { MissionsView } from './components/MissionsView';
 import { BrandHeartView } from './components/BrandHeartView';
 import { TruthCheckView } from './components/TruthCheckView';
 import { PlanView } from './components/PlanView';
-import { CraftView } from './components/CraftView';
+import { CraftView, type CraftStudioTabId } from './components/CraftView';
 import { ShareExportView } from './components/ShareExportView';
 import { ReadOnlyShareView } from './components/ReadOnlyShareView';
 import { LegalPrivacyView } from './components/LegalPrivacyView';
@@ -86,11 +87,19 @@ import { EnterpriseStudioView } from './components/EnterpriseStudioView';
 import { HelperOnboardingView } from './components/HelperOnboardingView';
 import { HelperWelcomeBanner } from './components/HelperWelcomeBanner';
 import { AnonymousInsideCheckView } from './components/AnonymousInsideCheckView';
+import { DigitalInsightsView } from './components/DigitalInsightsView';
+import type { DataConnectorSyncCommit } from './components/DataConnectorHubView';
+import {
+  createDefaultBrandCiteState,
+  suggestItemIdForCitation,
+} from './domain/brandCite';
+import { createDefaultSocialPublisherState } from './domain/socialPublisher';
 import { evaluateWorkspace, isValidProof } from './domain/scoring';
 import { SEED_CATALOG } from './domain/seedCatalog';
 import { buildRecheckSnapshot, getWorkspaceMonthlyUsage } from './domain/stage2';
 import { decodeCertificateToken } from './domain/stage4';
 import { createSampleEnterpriseGroupWorkspaces } from './domain/stage5';
+import { createAgencyDemoClientWorkspaces } from './domain/agencyWorkload';
 import {
   decodeHelperInviteToken,
   type HelperInvitePayload,
@@ -127,19 +136,28 @@ import type {
   AcademyProgress,
   AccessTier,
   AgencyBrandMeta,
+  AgencyOpsState,
   AiPlugConfig,
+  AiVisibilityGap,
+  BiExplorerState,
   BookToolsData,
+  BrandAnalyzerState,
   BrandAsset,
+  BrandCiteMention,
+  BrandCiteState,
   BrandItemRecord,
   BrandWorkspace,
   CraftedArtifact,
   CustomPlanStep,
+  DataConnectorHubState,
+  DigitalInsightsState,
   DirectoryListingConfig,
   EnterpriseMeta,
   GidJob,
   InfrastructureStep,
   InsideCheckLinkSettings,
   InsideCheckResponse,
+  NamingSuiteState,
   JoistTalentProfile,
   KnownForTheme,
   MissionViewMode,
@@ -154,6 +172,9 @@ import type {
   ScanReport,
   ShareSettings,
   ShareSnapshot,
+  SocialPublisherState,
+  SocialScheduledPost,
+  TalentBookingTransaction,
   TodaysAct,
 } from './domain/types';
 
@@ -165,6 +186,7 @@ type TabId =
   | 'truth'
   | 'plan'
   | 'gid'
+  | 'insights'
   | 'talent'
   | 'academy'
   | 'keep'
@@ -193,7 +215,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: 'Core Brand Heart',
     items: [
       { id: 'map', label: 'Brand Map', icon: Compass },
-      { id: 'scan', label: 'Public Scan', icon: Globe },
+      { id: 'scan', label: 'Brand Cite', icon: Globe },
       { id: 'missions', label: 'Missions', icon: ClipboardCheck },
       { id: 'heart', label: 'Brand Heart', icon: Heart },
       { id: 'truth', label: 'Truth Check', icon: Scale },
@@ -203,6 +225,7 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Build, Check & Learn',
     items: [
+      { id: 'insights', label: 'Digital Insights', icon: BarChart3 },
       { id: 'gid', label: 'Get It Done', icon: Briefcase },
       { id: 'talent', label: 'Talent Market', icon: UserCheck },
       { id: 'craft', label: 'Craft', icon: Sparkles },
@@ -328,6 +351,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('map');
   const [missionPillar, setMissionPillar] = useState<PillarId>('core_story');
   const [missionFocusItem, setMissionFocusItem] = useState<string | null>(null);
+  const [focusedGidJobId, setFocusedGidJobId] = useState<string | null>(null);
+  const [focusedTalentBookingId, setFocusedTalentBookingId] = useState<string | null>(null);
+  const [talentInitialTab, setTalentInitialTab] = useState<'browse' | 'bookings' | 'publish'>(
+    'browse'
+  );
+  const [craftInitialTab, setCraftInitialTab] = useState<CraftStudioTabId>('documents');
   const [showNewBrand, setShowNewBrand] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -1215,7 +1244,7 @@ export default function App() {
           qualityVerified: true,
           proof: {
             type: 'link',
-            label: `Public Scan: ${finding.title}`,
+            label: `Brand Cite: ${finding.title}`,
             urlOrRef: finding.sourceUrl,
             addedBy: ws.activeRole,
             addedAt: nowIso,
@@ -1243,7 +1272,242 @@ export default function App() {
           },
         };
       },
-      `Confirmed Public Scan finding "${finding.title}" into Brand Heart.`
+      `Confirmed Brand Cite finding "${finding.title}" into Brand Heart.`
+    );
+  }
+
+  function handleUpdateBrandCite(next: BrandCiteState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, brandCite: next }), summary);
+  }
+
+  function handleUpdateDataConnectors(next: DataConnectorHubState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, dataConnectors: next }), summary);
+  }
+
+  function handleCommitConnectorSync(commit: DataConnectorSyncCommit) {
+    updateActiveWorkspace(
+      (ws) => ({
+        ...ws,
+        dataConnectors: commit.nextHub,
+        ...(commit.nextBrandCite ? { brandCite: commit.nextBrandCite } : {}),
+        ...(commit.nextOutsideProof ? { outsideProof: commit.nextOutsideProof } : {}),
+        ...(commit.updatedItems ? { items: { ...ws.items, ...commit.updatedItems } } : {}),
+      }),
+      commit.summary
+    );
+  }
+
+  function handleSaveCitationAsProof(mention: BrandCiteMention) {
+    const nowIso = new Date().toISOString();
+    const targetItemId = suggestItemIdForCitation(mention.suggestedPillarId);
+    updateActiveWorkspace(
+      (ws) => {
+        const existing = ws.items[targetItemId];
+        const currentCite = ws.brandCite ?? createDefaultBrandCiteState(ws);
+        const nextRecord: BrandItemRecord = {
+          itemId: targetItemId,
+          answer:
+            existing?.answer?.trim() ||
+            `${mention.title}: ${mention.excerpt}`.slice(0, 420),
+          factTag: 'verified',
+          notForUs: false,
+          qualityRating: existing?.qualityRating,
+          qualityVerified: true,
+          proof: {
+            type: 'link',
+            label: `Brand Cite (${mention.domain}): ${mention.title}`.slice(0, 120),
+            urlOrRef: mention.url,
+            addedBy: ws.activeRole,
+            addedAt: nowIso,
+          },
+          privateNote: existing?.privateNote,
+          updatedBy: ws.activeRole,
+          updatedAt: nowIso,
+        };
+
+        return {
+          ...ws,
+          items: {
+            ...ws.items,
+            [targetItemId]: nextRecord,
+          },
+          brandCite: {
+            ...currentCite,
+            mentions: currentCite.mentions.map((m) =>
+              m.id === mention.id ? { ...m, savedAsProofItemId: targetItemId } : m
+            ),
+          },
+        };
+      },
+      `Saved Brand Cite mention "${mention.title}" as verified proof in Brand Heart.`
+    );
+  }
+
+  function handleSendCitationToPlan(mention: BrandCiteMention) {
+    const nowIso = new Date().toISOString();
+    const stepId = `cite-plan-${Date.now().toString(36)}`;
+    const actionPrefix =
+      mention.alignment === 'mismatch'
+        ? 'Fix public mismatch'
+        : mention.linkStatus === 'unlinked'
+          ? 'Request backlink'
+          : mention.sentiment === 'negative'
+            ? 'Respond & resolve review'
+            : 'Follow up on citation';
+
+    const created: CustomPlanStep = {
+      id: stepId,
+      title: `${actionPrefix}: ${mention.title}`.slice(0, 110),
+      whyItMatters: mention.alignmentNote,
+      firstMove: `Review public source (${mention.url}) and update listing or outreach note.`,
+      timeEstimate: '30 min',
+      pillarId: mention.suggestedPillarId,
+      impact: mention.alignment === 'mismatch' || mention.sentiment === 'negative' ? 4 : 3,
+      effort: 2,
+      assignee: 'Owner',
+      status: 'open',
+      createdAt: nowIso,
+    };
+
+    updateActiveWorkspace(
+      (ws) => {
+        const currentCite = ws.brandCite ?? createDefaultBrandCiteState(ws);
+        return {
+          ...ws,
+          customPlanSteps: [created, ...ws.customPlanSteps],
+          brandCite: {
+            ...currentCite,
+            mentions: currentCite.mentions.map((m) =>
+              m.id === mention.id ? { ...m, sentToPlanStepId: stepId } : m
+            ),
+          },
+        };
+      },
+      `Sent Brand Cite action "${created.title}" to Plan.`
+    );
+  }
+
+  function handleSendVisibilityGapToPlan(checkId: string, gap: AiVisibilityGap) {
+    if (gap.sentToPlanStepId) return;
+    const nowIso = new Date().toISOString();
+    const stepId = `aivis-plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const firstMoveByKind: Record<AiVisibilityGap['kind'], string> = {
+      outdated_fact:
+        'Update public website, directory profiles, and structured FAQ copy so public search indexes reflect your current Brand Heart facts.',
+      missing_proof:
+        'Publish clear, verifiable public proof (dated testimonials, press quotes, or case notes) on your official site and key listings.',
+      competitor_bias:
+        'Publish a clear positioning and proof page answering buyer comparison questions directly so AI search engines cite your differentiators.',
+      unlinked_source:
+        'Strengthen canonical official pages and request direct source links from directories or partners currently citing your brand without a link.',
+    };
+
+    const isHighPriority = gap.kind === 'outdated_fact' || gap.kind === 'competitor_bias';
+
+    const created: CustomPlanStep = {
+      id: stepId,
+      title: `AI Visibility: ${gap.title}`.slice(0, 110),
+      whyItMatters: gap.detail,
+      firstMove: firstMoveByKind[gap.kind],
+      timeEstimate: isHighPriority ? '45 min' : '30 min',
+      pillarId: gap.suggestedPillarId,
+      impact: isHighPriority ? 4 : 3,
+      effort: 2,
+      assignee: 'Owner',
+      status: 'open',
+      createdAt: nowIso,
+    };
+
+    updateActiveWorkspace(
+      (ws) => {
+        const currentCite = ws.brandCite ?? createDefaultBrandCiteState(ws);
+        return {
+          ...ws,
+          customPlanSteps: [created, ...ws.customPlanSteps],
+          brandCite: {
+            ...currentCite,
+            aiVisibilityChecks: (currentCite.aiVisibilityChecks ?? []).map((check) =>
+              check.id !== checkId
+                ? check
+                : {
+                    ...check,
+                    gaps: check.gaps.map((g) =>
+                      g.id === gap.id ? { ...g, sentToPlanStepId: stepId } : g
+                    ),
+                  }
+            ),
+          },
+        };
+      },
+      `Sent AI Search Visibility gap "${created.title}" to Plan.`
+    );
+  }
+
+  function handleUpdateDigitalInsights(next: DigitalInsightsState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, digitalInsights: next }), summary);
+  }
+
+  function handleUpdateSocialPublisher(next: SocialPublisherState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, socialPublisher: next }), summary);
+  }
+
+  function handleUpdateNamingSuite(next: NamingSuiteState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, namingSuite: next }), summary);
+  }
+
+  function handleApplyBrandName(nextName: string) {
+    const clean = nextName.trim().slice(0, 120);
+    if (!clean) return;
+    updateActiveWorkspace(
+      (ws) => ({ ...ws, name: clean }),
+      `Updated Brand Heart name to "${clean}" via Naming Lab.`
+    );
+  }
+
+  function handleLogPublishedPostAsProof(post: SocialScheduledPost) {
+    const targetItemId = 'p6-02'; // Pillar 6 Activation: Steady weekly or bi-weekly content rhythm
+    const nowIso = new Date().toISOString();
+    const todayDate = nowIso.slice(0, 10);
+
+    updateActiveWorkspace(
+      (ws) => {
+        const currentPublisher = ws.socialPublisher ?? createDefaultSocialPublisherState(ws);
+        const existingItem = ws.items[targetItemId];
+        const nextAnswer =
+          existingItem?.answer && existingItem.answer.trim().length > 10
+            ? existingItem.answer
+            : `Active multi-channel publishing rhythm tracked in BrandJoist Social Publisher (latest post: "${post.title}" across ${post.channels.join(', ')}).`;
+
+        return {
+          ...ws,
+          items: {
+            ...ws.items,
+            [targetItemId]: {
+              ...existingItem,
+              itemId: targetItemId,
+              answer: nextAnswer,
+              factTag: 'verified',
+              proof: {
+                type: 'link',
+                label: `Published social post (${todayDate}): ${post.title}`.slice(0, 140),
+                urlOrRef: ws.websiteUrl?.trim() || `https://brandjoist.local/social/${post.id}`,
+                addedBy: ws.activeRole,
+                addedAt: nowIso,
+              },
+              updatedBy: ws.activeRole,
+              updatedAt: nowIso,
+            },
+          },
+          socialPublisher: {
+            ...currentPublisher,
+            posts: currentPublisher.posts.map((p) =>
+              p.id === post.id ? { ...p, loggedProofItemId: targetItemId } : p
+            ),
+          },
+        };
+      },
+      `Logged published social post "${post.title}" as verified Pillar 6 Activation proof.`
     );
   }
 
@@ -1293,6 +1557,14 @@ export default function App() {
 
   function handleUpdateBookTools(next: BookToolsData, summary: string) {
     updateActiveWorkspace((ws) => ({ ...ws, bookTools: next }), summary);
+  }
+
+  function handleUpdateBrandAnalyzer(next: BrandAnalyzerState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, brandAnalyzer: next }), summary);
+  }
+
+  function handleUpdateBiExplorer(next: BiExplorerState, summary: string) {
+    updateActiveWorkspace((ws) => ({ ...ws, biExplorer: next }), summary);
   }
 
   function handleUpdateRivals(rivals: RivalProfile[], summary: string) {
@@ -1442,6 +1714,18 @@ export default function App() {
     );
   }
 
+  function handleUpdateAgencyOps(
+    workspaceId: string,
+    nextOps: AgencyOpsState,
+    summary: string
+  ) {
+    updateWorkspaceById(
+      workspaceId,
+      (ws) => ({ ...ws, agencyOps: nextOps }),
+      summary
+    );
+  }
+
   function handleUpdateShareSettings(settings: ShareSettings, summary: string) {
     updateActiveWorkspace((ws) => ({ ...ws, shareSettings: settings }), summary);
   }
@@ -1529,13 +1813,117 @@ export default function App() {
   }
 
   function handleUpdateGidJob(job: GidJob, summary: string) {
+    const nowIso = new Date().toISOString();
     updateActiveWorkspace(
-      (ws) => ({
-        ...ws,
-        gidJobs: (ws.gidJobs ?? []).map((j) => (j.id === job.id ? job : j)),
-      }),
+      (ws) => {
+        const nextJobs = (ws.gidJobs ?? []).map((j) => (j.id === job.id ? job : j));
+        const nextBookings = (ws.talentBookings ?? []).map((b) => {
+          if (b.id !== job.bookingId && b.jobId !== job.id) return b;
+          if (b.state === 'completed' || b.state === 'cancelled') return b;
+          if (job.status === 'brand_checked' && job.brandCheck) {
+            return {
+              ...b,
+              state: 'brand_checked' as const,
+              deliverySummary: job.deliverySummary,
+              deliveryUrl: job.deliveryUrl,
+              deliveryColorsHex: job.deliveryColorsHex,
+              brandCheck: job.brandCheck,
+              updatedAt: nowIso,
+              milestones: b.milestones.map((m) =>
+                m.index === 2 && m.status !== 'approved_released'
+                  ? { ...m, status: 'submitted' as const, submittedAt: nowIso }
+                  : m
+              ),
+              timeline: [
+                ...b.timeline,
+                {
+                  id: `ev-gid-chk-${Date.now().toString(36)}`,
+                  transition: 'transition/run-brand-check',
+                  actor: 'system' as const,
+                  actorLabel: 'Get It Done · Brand Check',
+                  timestamp: nowIso,
+                  note: `Synced Brand Check from Get It Done: ${job.brandCheck.passed ? 'PASSED' : 'FLAGGED'} (${job.brandCheck.scorePct}%).`,
+                },
+              ].slice(-40),
+            };
+          }
+          if (job.status === 'changes_requested') {
+            return {
+              ...b,
+              state: 'changes_requested' as const,
+              updatedAt: nowIso,
+              milestones: b.milestones.map((m) =>
+                m.index === 2 && m.status !== 'approved_released'
+                  ? { ...m, status: 'revision_requested' as const }
+                  : m
+              ),
+              timeline: [
+                ...b.timeline,
+                {
+                  id: `ev-gid-rev-${Date.now().toString(36)}`,
+                  transition: 'transition/request-revision',
+                  actor: 'owner' as const,
+                  actorLabel: 'Brand Owner (Get It Done)',
+                  timestamp: nowIso,
+                  note: 'Requested changes from Get It Done before milestone release.',
+                },
+              ].slice(-40),
+            };
+          }
+          return b;
+        });
+
+        return {
+          ...ws,
+          gidJobs: nextJobs,
+          talentBookings: nextBookings,
+        };
+      },
       summary
     );
+  }
+
+  function applyApprovedAssetToWorkspaceItems(
+    ws: BrandWorkspace,
+    linkedItemId: string | undefined,
+    asset: BrandAsset,
+    nowIso: string
+  ) {
+    const nextItems = { ...ws.items };
+    const nextOverrides = { ...ws.planOverrides };
+
+    if (linkedItemId) {
+      const existing = nextItems[linkedItemId];
+      const hasValidLink = /^https?:\/\//i.test(asset.urlOrRef);
+      nextItems[linkedItemId] = {
+        itemId: linkedItemId,
+        answer:
+          existing?.answer?.trim() ||
+          `Delivered & approved via Get It Done: ${asset.title}.`,
+        factTag: hasValidLink ? 'verified' : existing?.factTag ?? 'self_reported',
+        notForUs: false,
+        qualityRating: existing?.qualityRating,
+        qualityVerified: hasValidLink,
+        proof: hasValidLink
+          ? {
+              type: 'link',
+              label: `Approved Asset: ${asset.title}`,
+              urlOrRef: asset.urlOrRef,
+              addedBy: ws.activeRole,
+              addedAt: nowIso,
+            }
+          : existing?.proof,
+        privateNote: existing?.privateNote,
+        updatedBy: ws.activeRole,
+        updatedAt: nowIso,
+      };
+      nextOverrides[linkedItemId] = {
+        ...nextOverrides[linkedItemId],
+        status: 'done',
+      };
+    }
+
+    return { nextItems, nextOverrides };
   }
 
   function handleApproveGidJob(job: GidJob, asset: BrandAsset, summary: string) {
@@ -1544,42 +1932,124 @@ export default function App() {
       (ws) => {
         const nextJobs = (ws.gidJobs ?? []).map((j) => (j.id === job.id ? job : j));
         const nextAssets = [asset, ...(ws.brandAssets ?? [])].slice(0, 50);
-        const nextItems = { ...ws.items };
-        const nextOverrides = { ...ws.planOverrides };
-
-        if (job.linkedItemId) {
-          const existing = nextItems[job.linkedItemId];
-          const hasValidLink = /^https?:\/\//i.test(asset.urlOrRef);
-          nextItems[job.linkedItemId] = {
-            itemId: job.linkedItemId,
-            answer:
-              existing?.answer?.trim() ||
-              `Delivered & approved via Get It Done: ${asset.title}.`,
-            factTag: hasValidLink ? 'verified' : existing?.factTag ?? 'self_reported',
-            notForUs: false,
-            qualityRating: existing?.qualityRating,
-            qualityVerified: hasValidLink,
-            proof: hasValidLink
-              ? {
-                  type: 'link',
-                  label: `Approved Asset: ${asset.title}`,
-                  urlOrRef: asset.urlOrRef,
-                  addedBy: ws.activeRole,
-                  addedAt: nowIso,
-                }
-              : existing?.proof,
-            privateNote: existing?.privateNote,
-            updatedBy: ws.activeRole,
+        const { nextItems, nextOverrides } = applyApprovedAssetToWorkspaceItems(
+          ws,
+          job.linkedItemId,
+          asset,
+          nowIso
+        );
+        const nextBookings = (ws.talentBookings ?? []).map((b) => {
+          if (b.id !== job.bookingId && b.jobId !== job.id) return b;
+          if (b.state === 'completed' || b.state === 'cancelled') return b;
+          return {
+            ...b,
+            state: 'completed' as const,
+            overrideReason: job.overrideReason,
+            approvedAssetId: asset.id,
             updatedAt: nowIso,
+            milestones: b.milestones.map((m) => ({
+              ...m,
+              status: 'approved_released' as const,
+              releasedAt: m.releasedAt ?? nowIso,
+            })),
+            timeline: [
+              ...b.timeline,
+              {
+                id: `ev-gid-rel-${Date.now().toString(36)}`,
+                transition: 'transition/approve-and-release',
+                actor: 'owner' as const,
+                actorLabel: 'Brand Owner (Get It Done)',
+                timestamp: nowIso,
+                note: 'Approved delivery in Get It Done, released final milestones, and saved Brand Heart proof.',
+              },
+            ].slice(-40),
           };
-          nextOverrides[job.linkedItemId] = {
-            ...nextOverrides[job.linkedItemId],
-            status: 'done',
-          };
-        }
+        });
 
         return {
           ...ws,
+          gidJobs: nextJobs,
+          talentBookings: nextBookings,
+          brandAssets: nextAssets,
+          items: nextItems,
+          planOverrides: nextOverrides,
+        };
+      },
+      summary
+    );
+  }
+
+  function handleCreateTalentBooking(
+    booking: TalentBookingTransaction,
+    job: GidJob,
+    summary: string
+  ) {
+    updateActiveWorkspace(
+      (ws) => ({
+        ...ws,
+        talentBookings: [booking, ...(ws.talentBookings ?? [])].slice(0, 30),
+        gidJobs: [job, ...(ws.gidJobs ?? [])].slice(0, 40),
+      }),
+      summary
+    );
+  }
+
+  function handleUpdateTalentBooking(
+    booking: TalentBookingTransaction,
+    jobPatch: Partial<GidJob> | null,
+    summary: string
+  ) {
+    updateActiveWorkspace(
+      (ws) => ({
+        ...ws,
+        talentBookings: (ws.talentBookings ?? []).map((b) => (b.id === booking.id ? booking : b)),
+        gidJobs: jobPatch
+          ? (ws.gidJobs ?? []).map((j) =>
+              j.id === booking.jobId || j.bookingId === booking.id ? { ...j, ...jobPatch } : j
+            )
+          : ws.gidJobs,
+      }),
+      summary
+    );
+  }
+
+  function handleCompleteTalentBooking(
+    booking: TalentBookingTransaction,
+    asset: BrandAsset,
+    summary: string
+  ) {
+    const nowIso = new Date().toISOString();
+    updateActiveWorkspace(
+      (ws) => {
+        const nextBookings = (ws.talentBookings ?? []).map((b) =>
+          b.id === booking.id ? booking : b
+        );
+        const nextJobs = (ws.gidJobs ?? []).map((j) =>
+          j.id === booking.jobId || j.bookingId === booking.id
+            ? {
+                ...j,
+                status: 'approved' as const,
+                deliverySummary: booking.deliverySummary ?? j.deliverySummary,
+                deliveryUrl: booking.deliveryUrl ?? j.deliveryUrl,
+                deliveryColorsHex: booking.deliveryColorsHex ?? j.deliveryColorsHex,
+                brandCheck: booking.brandCheck ?? j.brandCheck,
+                overrideReason: booking.overrideReason,
+                approvedAt: booking.updatedAt || nowIso,
+                updatedAt: nowIso,
+              }
+            : j
+        );
+        const nextAssets = [asset, ...(ws.brandAssets ?? [])].slice(0, 50);
+        const { nextItems, nextOverrides } = applyApprovedAssetToWorkspaceItems(
+          ws,
+          booking.linkedItemId,
+          asset,
+          nowIso
+        );
+
+        return {
+          ...ws,
+          talentBookings: nextBookings,
           gidJobs: nextJobs,
           brandAssets: nextAssets,
           items: nextItems,
@@ -1678,6 +2148,31 @@ export default function App() {
           activeRole: 'owner',
         };
         void saveWorkspaceToCloud(user, cloudSibling, 'create').catch(() => {});
+      }
+    } else {
+      setLocalWorkspaces((prev) => [...prev, ...toAdd]);
+    }
+  }
+
+  function handleLoadAgencyDemoClients() {
+    const demoClients = createAgencyDemoClientWorkspaces();
+    const existingIds = new Set(workspaces.map((w) => w.id));
+    const toAdd = demoClients.filter((c) => !existingIds.has(c.id));
+    if (toAdd.length === 0) return;
+
+    if (user && activeWorkspace.cloudSynced) {
+      for (const client of toAdd) {
+        const cloudClient: BrandWorkspace = {
+          ...client,
+          id: `${client.id}-${user.uid.slice(0, 6)}`,
+          isSample: false,
+          ownerUid: user.uid,
+          ownerEmail: (user.email ?? '').toLowerCase(),
+          helperEmail: '',
+          cloudSynced: true,
+          activeRole: 'owner',
+        };
+        void saveWorkspaceToCloud(user, cloudClient, 'create').catch(() => {});
       }
     } else {
       setLocalWorkspaces((prev) => [...prev, ...toAdd]);
@@ -2156,6 +2651,24 @@ export default function App() {
               onScanComplete={handleScanComplete}
               onConfirmFinding={handleConfirmScanFinding}
               onJumpToMission={handleJumpToMission}
+              onUpdateBrandCite={handleUpdateBrandCite}
+              onSaveCitationAsProof={handleSaveCitationAsProof}
+              onSendCitationToPlan={handleSendCitationToPlan}
+              onSendVisibilityGapToPlan={handleSendVisibilityGapToPlan}
+              onUpdateDataConnectors={handleUpdateDataConnectors}
+              onCommitConnectorSync={handleCommitConnectorSync}
+            />
+          )}
+
+          {activeTab === 'insights' && (
+            <DigitalInsightsView
+              workspace={activeWorkspace}
+              workspaces={workspaces}
+              onUpdateDigitalInsights={handleUpdateDigitalInsights}
+              onUpdateBiExplorer={handleUpdateBiExplorer}
+              onLoadSampleGroup={handleLoadSampleEnterpriseGroup}
+              onSendInsightToPlan={handleAddCustomStep}
+              onOpenBrandCite={() => setActiveTab('scan')}
             />
           )}
 
@@ -2180,6 +2693,10 @@ export default function App() {
             <BrandHeartView
               workspace={activeWorkspace}
               onJumpToMission={handleJumpToMission}
+              onOpenBrandAnalyzer={() => {
+                setCraftInitialTab('analyzer');
+                setActiveTab('craft');
+              }}
             />
           )}
 
@@ -2208,11 +2725,21 @@ export default function App() {
             <GetItDoneView
               workspace={activeWorkspace}
               score={score}
+              initialJobId={focusedGidJobId}
               onCreateJob={(job, summary) => handleCreateGidJob(job, summary, false)}
               onUpdateJob={handleUpdateGidJob}
               onApproveJob={handleApproveGidJob}
               onRouteToCraft={() => setActiveTab('craft')}
-              onOpenTalentMarket={() => setActiveTab('talent')}
+              onOpenTalentMarket={() => {
+                setTalentInitialTab('browse');
+                setFocusedTalentBookingId(null);
+                setActiveTab('talent');
+              }}
+              onOpenTalentBooking={(bookingId) => {
+                setTalentInitialTab('bookings');
+                setFocusedTalentBookingId(bookingId);
+                setActiveTab('talent');
+              }}
             />
           )}
 
@@ -2220,6 +2747,8 @@ export default function App() {
             <TalentMarketView
               workspace={activeWorkspace}
               score={score}
+              initialSubTab={talentInitialTab}
+              initialBookingId={focusedTalentBookingId}
               liveCloudTalents={liveTalentProfiles}
               liveFeedLoading={liveTalentsLoading}
               onRefreshLiveFeed={() => {
@@ -2227,9 +2756,15 @@ export default function App() {
               }}
               onVerifyCertificateCode={handleVerifyTalentCertificateCode}
               onOpenCertificateModal={(cert) => setPreviewCertificate(cert)}
-              onLaunchTalentJob={(job, summary) => handleCreateGidJob(job, summary, true)}
+              onCreateTalentBooking={handleCreateTalentBooking}
+              onUpdateTalentBooking={handleUpdateTalentBooking}
+              onCompleteTalentBooking={handleCompleteTalentBooking}
               onPublishTalentProfile={handlePublishTalentProfile}
               onOpenAcademy={() => setActiveTab('academy')}
+              onOpenGetItDone={(jobId) => {
+                setFocusedGidJobId(jobId ?? null);
+                setActiveTab('gid');
+              }}
             />
           )}
 
@@ -2268,6 +2803,9 @@ export default function App() {
               onSaveInsideCheckLink={handleSaveInsideCheckLink}
               onPreviewInsideCheck={(survey) => setPreviewInsideSurvey(survey)}
               onSyncInsideCheckSubmissions={handleSyncInsideCheckSubmissions}
+              onUpdateDataConnectors={handleUpdateDataConnectors}
+              onCommitConnectorSync={handleCommitConnectorSync}
+              onJumpToMission={handleJumpToMission}
             />
           )}
 
@@ -2303,10 +2841,17 @@ export default function App() {
               workspace={activeWorkspace}
               score={score}
               accessTier={effectiveAccessTier}
+              initialStudioTab={craftInitialTab}
               onSaveCraft={handleSaveCraft}
               onRateCraft={handleRateCraft}
               onJumpToMission={handleJumpToMission}
               onOpenAccountAccess={() => setActiveTab('account')}
+              onUpdateSocialPublisher={handleUpdateSocialPublisher}
+              onLogPublishedPostAsProof={handleLogPublishedPostAsProof}
+              onUpdateNamingSuite={handleUpdateNamingSuite}
+              onApplyBrandName={handleApplyBrandName}
+              onUpdateBrandAnalyzer={handleUpdateBrandAnalyzer}
+              onSendAnalyzerFixToPlan={handleAddCustomStep}
             />
           )}
 
@@ -2346,6 +2891,9 @@ export default function App() {
                 void handleImportWorkspace(ws);
               }}
               onOpenHelperSettings={() => setActiveTab('account')}
+              onUpdateDataConnectors={handleUpdateDataConnectors}
+              onCommitConnectorSync={handleCommitConnectorSync}
+              onJumpToMission={handleJumpToMission}
             />
           )}
 
@@ -2370,8 +2918,11 @@ export default function App() {
                 setActiveId(id);
                 setActiveTab('map');
               }}
+              onFocusWorkspace={(id) => setActiveId(id)}
               onOpenNewBrand={() => setShowNewBrand(true)}
               onUpdateAgencyMeta={handleUpdateAgencyMeta}
+              onUpdateAgencyOps={handleUpdateAgencyOps}
+              onLoadDemoClients={handleLoadAgencyDemoClients}
               onPreviewWhiteLabelShare={(snap) => setPreviewSnapshot(snap)}
             />
           )}
@@ -2385,6 +2936,7 @@ export default function App() {
                 setActiveTab('map');
               }}
               onUpdateEnterpriseMeta={handleUpdateEnterpriseMeta}
+              onUpdateBiExplorer={handleUpdateBiExplorer}
               onLoadSampleGroup={handleLoadSampleEnterpriseGroup}
               onOpenShareAiPlug={() => setActiveTab('share')}
             />

@@ -170,6 +170,15 @@ service cloud.firestore {
           'directoryListing',
           'enterpriseMeta',
           'talentProfile',
+          'brandCite',
+          'digitalInsights',
+          'socialPublisher',
+          'talentBookings',
+          'agencyOps',
+          'namingSuite',
+          'brandAnalyzer',
+          'biExplorer',
+          'dataConnectors',
           'history',
           'createdAt',
           'updatedAt'
@@ -215,6 +224,15 @@ service cloud.firestore {
         && (!('directoryListing' in data) || (data.directoryListing is map && data.directoryListing.size() <= 8))
         && (!('enterpriseMeta' in data) || (data.enterpriseMeta is map && data.enterpriseMeta.size() <= 10))
         && (!('talentProfile' in data) || (data.talentProfile is map && data.talentProfile.size() <= 18))
+        && (!('brandCite' in data) || (data.brandCite is map && data.brandCite.size() <= 12))
+        && (!('digitalInsights' in data) || (data.digitalInsights is map && data.digitalInsights.size() <= 12))
+        && (!('socialPublisher' in data) || (data.socialPublisher is map && data.socialPublisher.size() <= 8))
+        && (!('talentBookings' in data) || (data.talentBookings is list && data.talentBookings.size() <= 30 && (data.talentBookings.size() == 0 || data.talentBookings[0] is map)))
+        && (!('agencyOps' in data) || (data.agencyOps is map && data.agencyOps.size() <= 8))
+        && (!('namingSuite' in data) || (data.namingSuite is map && data.namingSuite.size() <= 6))
+        && (!('brandAnalyzer' in data) || (data.brandAnalyzer is map && data.brandAnalyzer.size() <= 8))
+        && (!('biExplorer' in data) || (data.biExplorer is map && data.biExplorer.size() <= 8))
+        && (!('dataConnectors' in data) || (data.dataConnectors is map && data.dataConnectors.size() <= 8))
         && data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -664,6 +682,15 @@ service cloud.firestore {
             'directoryListing',
             'enterpriseMeta',
             'talentProfile',
+            'brandCite',
+            'digitalInsights',
+            'socialPublisher',
+            'talentBookings',
+            'agencyOps',
+            'namingSuite',
+            'brandAnalyzer',
+            'biExplorer',
+            'dataConnectors',
             'history',
             'updatedAt'
           ])) ||
@@ -694,6 +721,13 @@ service cloud.firestore {
             'gidJobs',
             'brandAssets',
             'academyProgress',
+            'brandCite',
+            'digitalInsights',
+            'socialPublisher',
+            'namingSuite',
+            'brandAnalyzer',
+            'biExplorer',
+            'dataConnectors',
             'history',
             'updatedAt'
           ]))

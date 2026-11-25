@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   Check,
+  Compass,
   Copy,
   Download,
   FileText,
@@ -14,8 +16,11 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
+import { BrandAnalyzerView } from './BrandAnalyzerView';
 import { BrandLogoStarter } from './BrandLogoStarter';
 import { BrandWebsiteGenerator } from './BrandWebsiteGenerator';
+import { NamingSuiteView } from './NamingSuiteView';
+import { SocialPublisherView } from './SocialPublisherView';
 import {
   buildCraftBrandHeartPayload,
   CRAFT_RECIPES,
@@ -29,33 +34,73 @@ import {
 } from '../domain/stage1';
 import type {
   AccessTier,
+  BrandAnalyzerState,
   BrandScoreSummary,
   BrandWorkspace,
   CraftedArtifact,
   CraftRecipeId,
+  CustomPlanStep,
+  NamingSuiteState,
   PillarId,
+  SocialPublisherState,
+  SocialScheduledPost,
 } from '../domain/types';
+
+export type CraftStudioTabId =
+  | 'documents'
+  | 'analyzer'
+  | 'naming'
+  | 'social'
+  | 'logo'
+  | 'website';
 
 interface CraftViewProps {
   workspace: BrandWorkspace;
   score: BrandScoreSummary;
   accessTier: AccessTier;
+  initialStudioTab?: CraftStudioTabId;
   onSaveCraft: (artifact: CraftedArtifact) => void;
   onRateCraft: (craftId: string, rating: number) => void;
   onJumpToMission: (pillarId: PillarId, itemId?: string) => void;
   onOpenAccountAccess: () => void;
+  onUpdateSocialPublisher: (next: SocialPublisherState, summary: string) => void;
+  onLogPublishedPostAsProof: (post: SocialScheduledPost) => void;
+  onUpdateNamingSuite: (next: NamingSuiteState, summary: string) => void;
+  onApplyBrandName?: (nextName: string) => void;
+  onUpdateBrandAnalyzer: (next: BrandAnalyzerState, summary: string) => void;
+  onSendAnalyzerFixToPlan: (step: CustomPlanStep, summary: string) => void;
 }
 
 export function CraftView({
   workspace,
   score,
   accessTier,
+  initialStudioTab,
   onSaveCraft,
   onRateCraft,
   onJumpToMission,
   onOpenAccountAccess,
+  onUpdateSocialPublisher,
+  onLogPublishedPostAsProof,
+  onUpdateNamingSuite,
+  onApplyBrandName,
+  onUpdateBrandAnalyzer,
+  onSendAnalyzerFixToPlan,
 }: CraftViewProps) {
-  const [studioTab, setStudioTab] = useState<'documents' | 'logo' | 'website'>('documents');
+  const [studioTab, setStudioTab] = useState<CraftStudioTabId>(
+    initialStudioTab ?? 'documents'
+  );
+
+  useEffect(() => {
+    if (initialStudioTab) {
+      setStudioTab(initialStudioTab);
+    }
+  }, [initialStudioTab]);
+  const [socialDraftHandoff, setSocialDraftHandoff] = useState<{
+    title: string;
+    caption: string;
+    craftId: string;
+  } | null>(null);
   const [selectedRecipeId, setSelectedRecipeId] = useState<CraftRecipeId>('story_card');
   const [loadingRecipe, setLoadingRecipe] = useState<CraftRecipeId | null>(null);
   const [exportingDocx, setExportingDocx] = useState(false);
@@ -197,13 +242,13 @@ export function CraftView({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-[#0071BC]">
-              Craft Studio · Documents, Vector Logo Starter &amp; Live Website Layout
+              Craft Studio · Documents, Brand Analyzer, Naming Lab, Social Publisher, Logo Starter &amp; Website Layout
             </p>
             <h2 className="font-display text-xl font-bold text-[#17163F] mt-0.5">
               Make real brand deliverables from your Brand Heart
             </h2>
             <p className="text-sm text-[#55547A] mt-0.5">
-              Craft grounded brand documents, build editable vector logo starters (.svg), or preview a live single-page website layout straight from {workspace.name}&apos;s Brand Heart.
+              Craft grounded brand documents, map Jung’s 12 Brand Archetypes &amp; Living Guidelines, audit brand names, build editable vector logo starters (.svg), or preview a live website layout straight from {workspace.name}&apos;s Brand Heart.
             </p>
           </div>
           <p className="text-xs text-[#55547A] tabular-nums shrink-0">
@@ -232,6 +277,51 @@ export function CraftView({
           >
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
             Documents (3 Recipes)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'analyzer'}
+            data-testid="craft-tab-analyzer"
+            onClick={() => setStudioTab('analyzer')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              studioTab === 'analyzer'
+                ? 'bg-[#1B1464] text-white'
+                : 'text-[#55547A] hover:text-[#17163F]'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+            Brand Analyzer
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'naming'}
+            data-testid="craft-tab-naming"
+            onClick={() => setStudioTab('naming')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              studioTab === 'naming'
+                ? 'bg-[#1B1464] text-white'
+                : 'text-[#55547A] hover:text-[#17163F]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            Naming Lab
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'social'}
+            data-testid="craft-tab-social"
+            onClick={() => setStudioTab('social')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              studioTab === 'social'
+                ? 'bg-[#1B1464] text-white'
+                : 'text-[#55547A] hover:text-[#17163F]'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+            Social Publisher
           </button>
           <button
             type="button"
@@ -317,6 +407,34 @@ export function CraftView({
         </div>
         )}
       </section>
+
+      {studioTab === 'analyzer' && (
+        <BrandAnalyzerView
+          workspace={workspace}
+          score={score}
+          onUpdateBrandAnalyzer={onUpdateBrandAnalyzer}
+          onSendFixToPlan={onSendAnalyzerFixToPlan}
+        />
+      )}
+
+      {studioTab === 'naming' && (
+        <NamingSuiteView
+          workspace={workspace}
+          onUpdateNamingSuite={onUpdateNamingSuite}
+          onApplyBrandName={onApplyBrandName}
+        />
+      )}
+
+      {studioTab === 'social' && (
+        <SocialPublisherView
+          workspace={workspace}
+          onUpdateSocialPublisher={onUpdateSocialPublisher}
+          onLogPublishedPostAsProof={onLogPublishedPostAsProof}
+          onJumpToMission={onJumpToMission}
+          initialDraftFromCraft={socialDraftHandoff}
+          onClearInitialDraft={() => setSocialDraftHandoff(null)}
+        />
+      )}
 
       {studioTab === 'logo' && <BrandLogoStarter workspace={workspace} score={score} />}
 
@@ -473,6 +591,22 @@ export function CraftView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
+              <button
+                type="button"
+                onClick={() => {
+                  const firstBody = activeCraft.sections[0]?.body || activeCraft.summary;
+                  setSocialDraftHandoff({
+                    title: activeCraft.title,
+                    caption: `${activeCraft.summary}\n\n${firstBody}`.trim(),
+                    craftId: activeCraft.id,
+                  });
+                  setStudioTab('social');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#1B1464] bg-[#EEF0FA] text-[#1B1464] hover:bg-[#e1e5f7] whitespace-nowrap"
+              >
+                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                Schedule Post
+              </button>
               <button
                 type="button"
                 disabled={exportingDocx}

@@ -208,7 +208,7 @@ export function BillingPlansView({
               Money opens tools. Merit opens floors.
             </h3>
             <p className="text-sm text-[#55547A] max-w-2xl leading-relaxed">
-              Upgrading unlocks higher monthly Craft AI drafts, Public Scans, Re-Checks, and multi-brand Agency or Enterprise tooling. Paying never buys a higher IBE Score, Truth Index, or Floor — and pausing a plan never deletes your Brand Heart.
+              Upgrading unlocks higher monthly Craft AI drafts, Brand Cite checks, Re-Checks, and multi-brand Agency or Enterprise tooling. Paying never buys a higher IBE Score, Truth Index, or Floor — and pausing a plan never deletes your Brand Heart.
             </p>
           </div>
 
@@ -256,7 +256,7 @@ export function BillingPlansView({
             </p>
           </div>
           <div className="p-3 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-            <p className="text-[11px] font-semibold text-[#55547A]">Public Scans / mo</p>
+            <p className="text-[11px] font-semibold text-[#55547A]">Brand Cite / mo</p>
             <p className="font-mono text-lg font-bold text-[#17163F]">
               {usage.scansUsed} / {currentPlan.allowances.monthlyScansLimit}
             </p>

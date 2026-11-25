@@ -191,7 +191,7 @@ export function buildHelperInviteKit(input: {
     `2. Sign in with Google using ${input.helperEmail.trim().toLowerCase()}.`,
     `3. Review the Brand Heart, attach real proof to open missions, and update Plan steps.`,
     '',
-    `Role note: As the Invited Helper, you can edit Brand Heart answers, attach proof links, run Public Scans, and update the Plan. Owner-only settings (deleting the brand, share links, and floor promotions) stay protected.`,
+    `Role note: As the Invited Helper, you can edit Brand Heart answers, attach proof links, run Brand Cite checks, and update the Plan. Owner-only settings (deleting the brand, share links, and floor promotions) stay protected.`,
   ];
 
   const plainMessage = lines.join('\n');
@@ -358,7 +358,7 @@ export function buildHelperInviteEmailHtml(req: SanitizedInviteEmailRequest): st
       : '',
     `<p style="margin:0 0 18px;"><a href="${safeUrl}" style="display:inline-block;background:#1B1464;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:11px 18px;border-radius:8px;">Open Helper Onboarding</a></p>`,
     `<p style="font-size:12px;color:#55547A;line-height:1.5;margin:0 0 8px;">Sign in with Google using <strong>${safeEmail}</strong> so the shared Brand Heart appears automatically in your workspace.</p>`,
-    '<p style="font-size:11px;color:#55547A;line-height:1.5;margin:0;border-top:1px solid #ECECF5;padding-top:12px;">Helper boundary: You can complete missions, attach proof links, run Public Scans, and update Plan steps. Only the Owner can delete the brand, manage share links, or promote floors.</p>',
+    '<p style="font-size:11px;color:#55547A;line-height:1.5;margin:0;border-top:1px solid #ECECF5;padding-top:12px;">Helper boundary: You can complete missions, attach proof links, run Brand Cite checks, and update Plan steps. Only the Owner can delete the brand, manage share links, or promote floors.</p>',
     '</div>',
   ].join('');
 }

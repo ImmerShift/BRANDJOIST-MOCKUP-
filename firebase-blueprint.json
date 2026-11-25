@@ -226,6 +226,33 @@
         "talentProfile": {
           "type": "object"
         },
+        "brandCite": {
+          "type": "object"
+        },
+        "digitalInsights": {
+          "type": "object"
+        },
+        "socialPublisher": {
+          "type": "object"
+        },
+        "talentBookings": {
+          "type": "array"
+        },
+        "agencyOps": {
+          "type": "object"
+        },
+        "namingSuite": {
+          "type": "object"
+        },
+        "brandAnalyzer": {
+          "type": "object"
+        },
+        "biExplorer": {
+          "type": "object"
+        },
+        "dataConnectors": {
+          "type": "object"
+        },
         "history": {
           "type": "array"
         },

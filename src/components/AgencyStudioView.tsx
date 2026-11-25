@@ -13,14 +13,25 @@ import { evaluateWorkspace, FLOOR_LABELS } from '../domain/scoring';
 import { SEED_CATALOG } from '../domain/seedCatalog';
 import { isAgencyPrivateConsentActive } from '../domain/stage3';
 import { buildShareSnapshot } from '../domain/storage';
-import type { AgencyBrandMeta, BrandWorkspace, ShareSnapshot } from '../domain/types';
+import { computeRetainerBurn, getWorkspaceAgencyOps } from '../domain/agencyOps';
+import type {
+  AgencyBrandMeta,
+  AgencyOpsState,
+  BrandWorkspace,
+  ShareSnapshot,
+} from '../domain/types';
+import { AgencyOpsPanel } from './AgencyOpsPanel';
+import { AgencyWorkloadBoard } from './AgencyWorkloadBoard';
 
 interface AgencyStudioViewProps {
   activeWorkspace: BrandWorkspace;
   allWorkspaces: BrandWorkspace[];
   onSelectWorkspace: (workspaceId: string) => void;
+  onFocusWorkspace?: (workspaceId: string) => void;
   onOpenNewBrand: () => void;
   onUpdateAgencyMeta: (workspaceId: string, nextMeta: AgencyBrandMeta, summary: string) => void;
+  onUpdateAgencyOps: (workspaceId: string, nextOps: AgencyOpsState, summary: string) => void;
+  onLoadDemoClients?: () => void;
   onPreviewWhiteLabelShare: (snapshot: ShareSnapshot) => void;
 }
 
@@ -38,10 +49,14 @@ export function AgencyStudioView({
   activeWorkspace,
   allWorkspaces,
   onSelectWorkspace,
+  onFocusWorkspace,
   onOpenNewBrand,
   onUpdateAgencyMeta,
+  onUpdateAgencyOps,
+  onLoadDemoClients,
   onPreviewWhiteLabelShare,
 }: AgencyStudioViewProps) {
+  const [studioTab, setStudioTab] = useState<'portfolio' | 'workload' | 'ops' | 'billing'>('portfolio');
   const [sortBy, setSortBy] = useState<'attention' | 'score' | 'truth' | 'updated'>('attention');
   const [strategistFilter, setStrategistFilter] = useState<string>('all');
 
@@ -95,6 +110,7 @@ export function AgencyStudioView({
         (score.balance.warning ? 20 : 0) +
         (100 - score.truthIndex) * 0.4 +
         (100 - score.ibeScore) * 0.4;
+      const retainerBurn = computeRetainerBurn(getWorkspaceAgencyOps(ws));
       return {
         ws,
         score,
@@ -102,6 +118,7 @@ export function AgencyStudioView({
         consentActive,
         lastCheckDate,
         attentionScore,
+        retainerBurn,
       };
     });
   }, [allWorkspaces]);
@@ -269,7 +286,7 @@ export function AgencyStudioView({
               Agency Studio &amp; Client Portfolio
             </h1>
             <p className="text-sm text-[#55547A] max-w-2xl">
-              Manage every client Brand Heart in one isolated list with score, Truth Index, floor, and last check date. Every client owns their Brand Heart and keeps it if they leave.
+              Manage every client Brand Heart in one isolated workspace—track IBE scores, retainer hours, deliverables, timesheets, and client invoicing while every client retains full ownership.
             </p>
           </div>
           <button
@@ -282,6 +299,42 @@ export function AgencyStudioView({
           </button>
         </div>
 
+        {/* Agency Studio Sub-Navigation */}
+        <div
+          role="tablist"
+          aria-label="Agency Studio sections"
+          className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#ECECF5]"
+        >
+          {(
+            [
+              { id: 'portfolio', label: 'Portfolio & Governance' },
+              { id: 'workload', label: 'Workload Board' },
+              { id: 'ops', label: 'Deliverables & Retainer Ops' },
+              { id: 'billing', label: 'Timesheets & Invoicing' },
+            ] as const
+          ).map((tab) => {
+            const active = studioTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStudioTab(tab.id)}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[#1B1464] text-white'
+                    : 'bg-[#F5F5FA] text-[#55547A] hover:text-[#17163F]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {studioTab === 'portfolio' && (
+          <>
         {/* Filter & Sort Row */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#ECECF5]">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -330,6 +383,7 @@ export function AgencyStudioView({
                 <th className="py-3 px-4">Assigned Strategist</th>
                 <th className="py-3 px-4 text-right">IBE Score</th>
                 <th className="py-3 px-4 text-right">Truth Index</th>
+                <th className="py-3 px-4 text-right">Retainer Burn</th>
                 <th className="py-3 px-4">Floor</th>
                 <th className="py-3 px-4">Last Check</th>
                 <th className="py-3 px-4">Private Answers</th>
@@ -337,8 +391,14 @@ export function AgencyStudioView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#ECECF5] text-sm">
-              {visibleRows.map(({ ws, score, wsMeta, consentActive, lastCheckDate }) => {
+              {visibleRows.map(({ ws, score, wsMeta, consentActive, lastCheckDate, retainerBurn }) => {
                 const isSelected = ws.id === activeWorkspace.id;
+                const burnTone =
+                  retainerBurn.burnStatus === 'overage'
+                    ? 'text-[#C22F2F]'
+                    : retainerBurn.burnStatus === 'warning'
+                      ? 'text-[#8A5A00]'
+                      : 'text-[#167A4D]';
                 return (
                   <tr
                     key={ws.id}
@@ -360,6 +420,14 @@ export function AgencyStudioView({
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-[#167A4D] tabular-nums">
                       {score.truthIndex.toFixed(1)}%
+                    </td>
+                    <td className="py-3 px-4 text-right text-xs font-mono tabular-nums whitespace-nowrap">
+                      <p className="font-bold text-[#17163F]">
+                        {retainerBurn.billableHours}h / {retainerBurn.includedHours}h
+                      </p>
+                      <p className={`text-[11px] font-semibold ${burnTone}`}>
+                        {retainerBurn.burnLabel} ({retainerBurn.utilizationPct}%)
+                      </p>
                     </td>
                     <td className="py-3 px-4 text-xs font-semibold text-[#17163F]">
                       {FLOOR_LABELS[ws.earnedFloor]}
@@ -393,8 +461,35 @@ export function AgencyStudioView({
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </section>
 
+      {studioTab === 'workload' && (
+        <AgencyWorkloadBoard
+          activeWorkspace={activeWorkspace}
+          allWorkspaces={allWorkspaces}
+          onFocusWorkspace={(id) => (onFocusWorkspace ? onFocusWorkspace(id) : onSelectWorkspace(id))}
+          onJumpToBrandOps={(id) => {
+            if (onFocusWorkspace) onFocusWorkspace(id);
+            setStudioTab('ops');
+          }}
+          onUpdateAgencyOps={onUpdateAgencyOps}
+          onLoadDemoClients={onLoadDemoClients}
+        />
+      )}
+
+      {(studioTab === 'ops' || studioTab === 'billing') && (
+        <AgencyOpsPanel
+          mode={studioTab}
+          activeWorkspace={activeWorkspace}
+          allWorkspaces={allWorkspaces}
+          onUpdateAgencyOps={onUpdateAgencyOps}
+        />
+      )}
+
+      {studioTab === 'portfolio' && (
+        <>
       {statusNotice && (
         <p
           role="status"
@@ -672,6 +767,8 @@ export function AgencyStudioView({
           </button>
         </form>
       </section>
+        </>
+      )}
     </div>
   );
 }

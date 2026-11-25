@@ -1,6 +1,11 @@
 import { SEED_CATALOG, getSeedItemsByPillar } from './seedCatalog';
 import { computeStartingFloor, evaluateWorkspace, PILLARS } from './scoring';
 import { captureCraftFactSnapshots } from './stage1';
+import { createDefaultBrandCiteState } from './brandCite';
+import { createDefaultDigitalInsightsState } from './digitalInsights';
+import { createDefaultSocialPublisherState } from './socialPublisher';
+import { createSeededTalentBookings } from './talentBookings';
+import { createDefaultAgencyOps, createSeededRumahMadeAgencyOps } from './agencyOps';
 import type {
   BrandItemRecord,
   BrandType,
@@ -840,6 +845,14 @@ export function createRumahMadeWorkspace(round: 0 | 1 | 2 = 0): BrandWorkspace {
       : []),
   ];
 
+  base.brandCite = createDefaultBrandCiteState(base);
+  base.digitalInsights = createDefaultDigitalInsightsState(base);
+  base.socialPublisher = createDefaultSocialPublisherState(base);
+  const seededBookings = createSeededTalentBookings();
+  base.talentBookings = seededBookings.bookings;
+  base.gidJobs = [...seededBookings.syncedJobs, ...(base.gidJobs ?? [])];
+  base.agencyOps = createSeededRumahMadeAgencyOps();
+
   return base;
 }
 
@@ -910,6 +923,12 @@ export function createNewBrandWorkspace(params: {
       },
     ],
   };
+
+  ws.brandCite = createDefaultBrandCiteState(ws);
+  ws.digitalInsights = createDefaultDigitalInsightsState(ws);
+  ws.socialPublisher = createDefaultSocialPublisherState(ws);
+  ws.talentBookings = [];
+  ws.agencyOps = createDefaultAgencyOps();
 
   return ws;
 }

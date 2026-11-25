@@ -197,5 +197,151 @@ test('13. Inside Check anonymous survey links and submissions enforce anti-scrap
   assert.ok(!subFn.includes("'staffName'"));
 });
 
+test('14. Brand Cite and Digital Insights workspace fields are whitelisted with bounded map sizes', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'brandCite'"));
+  assert.ok(wsFn.includes("'digitalInsights'"));
+  assert.match(wsFn, /data\.brandCite is map && data\.brandCite\.size\(\) <= 12/);
+  assert.match(wsFn, /data\.digitalInsights is map && data\.digitalInsights\.size\(\) <= 12/);
 
+  const bp = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'firebase-blueprint.json'), 'utf8'));
+  assert.ok(bp.entities.BrandWorkspaceDoc.properties.brandCite);
+  assert.ok(bp.entities.BrandWorkspaceDoc.properties.digitalInsights);
+  assert.ok(bp.entities.BrandWorkspaceDoc.properties.socialPublisher);
+});
+
+test('15. Social Publisher workspace field is whitelisted with bounded map size', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'socialPublisher'"));
+  assert.match(wsFn, /data\.socialPublisher is map && data\.socialPublisher\.size\(\) <= 8/);
+});
+
+test('16. Talent Bookings workspace field is bounded and restricted to Owner-only updates', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'talentBookings'"));
+  assert.match(
+    wsFn,
+    /data\.talentBookings is list && data\.talentBookings\.size\(\) <= 30 && \(data\.talentBookings\.size\(\) == 0 \|\| data\.talentBookings\[0\] is map\)/
+  );
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'talentBookings'"));
+  assert.ok(!helperBranch.includes("'talentBookings'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.talentBookings);
+});
+
+test('17. Agency Ops workspace field is bounded and restricted to Owner-only updates', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'agencyOps'"));
+  assert.match(wsFn, /data\.agencyOps is map && data\.agencyOps\.size\(\) <= 8/);
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'agencyOps'"));
+  assert.ok(!helperBranch.includes("'agencyOps'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.agencyOps);
+});
+
+test('18. Naming Suite workspace field is bounded and synced with blueprint for Owner & Helper collaboration', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'namingSuite'"));
+  assert.match(wsFn, /data\.namingSuite is map && data\.namingSuite\.size\(\) <= 6/);
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'namingSuite'"));
+  assert.ok(helperBranch.includes("'namingSuite'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.namingSuite);
+});
+
+test('19. Brand Analyzer workspace field is bounded and synced with blueprint for Owner & Helper collaboration', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'brandAnalyzer'"));
+  assert.match(wsFn, /data\.brandAnalyzer is map && data\.brandAnalyzer\.size\(\) <= 8/);
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'brandAnalyzer'"));
+  assert.ok(helperBranch.includes("'brandAnalyzer'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.brandAnalyzer);
+});
+
+test('20. BI Explorer workspace field is bounded and synced with blueprint for Owner & Helper collaboration', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'biExplorer'"));
+  assert.match(wsFn, /data\.biExplorer is map && data\.biExplorer\.size\(\) <= 8/);
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'biExplorer'"));
+  assert.ok(helperBranch.includes("'biExplorer'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.biExplorer);
+});
+
+test('21. Data Connectors workspace field is bounded and synced with blueprint for Owner & Helper collaboration', () => {
+  const wsFn = rulesText.slice(
+    rulesText.indexOf('function isValidWorkspace'),
+    rulesText.indexOf('function isValidPublicShare')
+  );
+  assert.ok(wsFn.includes("'dataConnectors'"));
+  assert.match(wsFn, /data\.dataConnectors is map && data\.dataConnectors\.size\(\) <= 8/);
+
+  const wsBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}'),
+    rulesText.indexOf('match /shares/{shareToken}')
+  );
+  const ownerBranch = wsBlock.slice(wsBlock.indexOf('Tier 1 Action A:'), wsBlock.indexOf('Tier 1 Action B:'));
+  const helperBranch = wsBlock.slice(wsBlock.indexOf('Tier 2 Action:'));
+  assert.ok(ownerBranch.includes("'dataConnectors'"));
+  assert.ok(helperBranch.includes("'dataConnectors'"));
+
+  assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.dataConnectors);
+});
 

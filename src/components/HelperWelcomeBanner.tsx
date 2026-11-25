@@ -43,7 +43,7 @@ export function HelperWelcomeBanner({
             Collaborating on {guide.brandName} as Invited Helper
           </h2>
           <p className="text-xs text-[#55547A]">
-            You can answer Missions, attach proof links, run Public Scans, and update the Plan. Owner-only actions (deleting the brand, share links, and floor promotions) stay protected for {guide.ownerLabel}.
+            You can answer Missions, attach proof links, run Brand Cite checks, and update the Plan. Owner-only actions (deleting the brand, share links, and floor promotions) stay protected for {guide.ownerLabel}.
           </p>
         </div>
         <button

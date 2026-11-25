@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, FileDown, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   buildTruthHistorySeries,
   computeTruthHistorySummary,
@@ -19,9 +19,13 @@ import {
   type TruthScaleMode,
   type TruthSeriesVisibility,
 } from '../domain/truthHistory';
-import type { HistoryEntry } from '../domain/types';
+import { buildTruthHistoryPdfBytes, buildTruthPdfFilename } from '../domain/truthHistoryPdf';
+import type { FloorId, HistoryEntry } from '../domain/types';
 
 interface TruthIndexChartProps {
+  brandName: string;
+  tagline?: string;
+  earnedFloor: FloorId;
   history: HistoryEntry[];
   currentTruthIndex: number;
   currentIbeScore: number;
@@ -48,55 +52,171 @@ function TruthChartTooltip({ active, payload, visibility }: CustomTooltipProps) 
 
   const showTruth = visibility === 'both' || visibility === 'truth';
   const showIbe = visibility === 'both' || visibility === 'ibe';
+  const { changeSignal } = pt;
+
+  const signalTone =
+    changeSignal.kind === 'significant_gain' || changeSignal.kind === 'steady_gain'
+      ? 'text-[#86EFAC]'
+      : changeSignal.kind === 'significant_drop' || changeSignal.kind === 'minor_dip'
+        ? 'text-[#FCA5A5]'
+        : 'text-[#C8C7E2]';
+
+  const compareSuffix = pt.prevVersion !== null ? ` vs v${pt.prevVersion}` : '';
 
   return (
-    <div className="max-w-xs rounded-lg bg-[#17163F] text-white px-3.5 py-2.5 shadow-lg border border-[#2D2B66] text-xs space-y-1.5">
-      <div className="flex items-center justify-between gap-3 text-[#C8C7E2] font-mono text-[11px]">
-        <span>
-          {pt.isoDate} · v{pt.version}
+    <div
+      data-testid="truth-chart-tooltip"
+      className="w-72 sm:w-80 rounded-xl bg-[#17163F] text-white p-3.5 shadow-xl border border-[#2E2C66] text-xs space-y-2.5"
+    >
+      {/* Version metadata & score-shift classification */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-0.5 min-w-0">
+          <p className="font-mono text-[11px] font-semibold text-[#D6D5EE] whitespace-nowrap">
+            {pt.isoDate} · v{pt.version}
+          </p>
+          <p className="text-[11px] text-[#A5A4CE]">
+            Brand Heart · <span className="capitalize">{pt.actor}</span>
+          </p>
+        </div>
+        <span
+          data-testid="truth-tooltip-shift"
+          className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${signalTone}`}
+        >
+          {(changeSignal.kind === 'significant_gain' || changeSignal.kind === 'steady_gain') && (
+            <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          {(changeSignal.kind === 'significant_drop' || changeSignal.kind === 'minor_dip') && (
+            <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          {changeSignal.label}
         </span>
-        <span className="capitalize">{pt.actor}</span>
       </div>
-      <div className="space-y-0.5 font-mono tabular-nums">
+
+      {/* Numeric Score Comparison Block */}
+      <div className="rounded-lg bg-[#222052] px-3 py-2 space-y-1.5 font-mono tabular-nums">
         {showTruth && (
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-bold text-[#86EFAC]">
-              Truth Index {pt.truthIndex.toFixed(1)}%
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-sans font-medium text-[#D6D5EE]">
+              <span className="w-2 h-2 rounded-full bg-[#34D399]" aria-hidden="true" />
+              Truth Index
             </span>
-            {pt.deltaFromPrev !== null && (
-              <span
-                className={`text-[11px] font-semibold ${
-                  pt.deltaFromPrev >= 0 ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
-                }`}
-              >
-                ({formatSigned(pt.deltaFromPrev, '%')})
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xs font-bold text-[#86EFAC]">
+                {pt.truthIndex.toFixed(1)}%
               </span>
-            )}
+              {pt.deltaFromPrev !== null && (
+                <span
+                  className={`text-[11px] font-semibold ${
+                    pt.deltaFromPrev >= 0 ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
+                  }`}
+                >
+                  {formatSigned(pt.deltaFromPrev, '%')}
+                  {compareSuffix}
+                </span>
+              )}
+            </div>
           </div>
         )}
         {showIbe && (
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-bold text-[#93C5FD]">
-              IBE Score {pt.ibeScore.toFixed(1)}
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-sans font-medium text-[#D6D5EE]">
+              <span className="w-2 h-2 rounded-full bg-[#93C5FD]" aria-hidden="true" />
+              IBE Score
             </span>
-            {pt.ibeDeltaFromPrev !== null && (
-              <span
-                className={`text-[11px] font-semibold ${
-                  pt.ibeDeltaFromPrev >= 0 ? 'text-[#93C5FD]' : 'text-[#FCA5A5]'
-                }`}
-              >
-                ({formatSigned(pt.ibeDeltaFromPrev, ' pts')})
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xs font-bold text-[#93C5FD]">
+                {pt.ibeScore.toFixed(1)}
               </span>
-            )}
+              {pt.ibeDeltaFromPrev !== null && (
+                <span
+                  className={`text-[11px] font-semibold ${
+                    pt.ibeDeltaFromPrev >= 0 ? 'text-[#93C5FD]' : 'text-[#FCA5A5]'
+                  }`}
+                >
+                  {formatSigned(pt.ibeDeltaFromPrev, ' pts')}
+                  {compareSuffix}
+                </span>
+              )}
+            </div>
           </div>
         )}
       </div>
-      <p className="text-[11px] text-[#E4E4F2] leading-snug">{pt.summary}</p>
+
+      {/* History Record Summary — Explains Why the Score Moved */}
+      <div className="pt-2 border-t border-[#2E2C66] space-y-1">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A5A4CE]">
+          {changeSignal.kind === 'baseline' ? 'Starting snapshot' : 'What changed'}
+        </p>
+        <p
+          data-testid="truth-tooltip-summary"
+          className="text-xs text-white leading-relaxed font-normal"
+        >
+          {pt.summary}
+        </p>
+      </div>
     </div>
   );
 }
 
+interface ChartDotProps {
+  cx?: number;
+  cy?: number;
+  payload?: TruthHistoryPoint;
+  color: string;
+  radius: number;
+  seriesPrefix: 'truth' | 'ibe';
+  isSelected: boolean;
+  onSelect: (id: string) => void;
+}
+
+function renderHistoryDot({
+  cx,
+  cy,
+  payload,
+  color,
+  radius,
+  seriesPrefix,
+  isSelected,
+  onSelect,
+}: ChartDotProps) {
+  if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) {
+    return <g key={`${seriesPrefix}-empty`} />;
+  }
+  const showHalo = payload.changeSignal.isSignificant || isSelected;
+  return (
+    <g
+      key={`${seriesPrefix}-${payload.id}`}
+      data-testid={`${seriesPrefix}-dot-v${payload.version}`}
+      style={{ cursor: 'pointer' }}
+      onClick={() => onSelect(payload.id)}
+    >
+      {showHalo && (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={radius + 3.5}
+          fill="none"
+          stroke={color}
+          strokeOpacity={isSelected ? 0.75 : 0.35}
+          strokeWidth={isSelected ? 2 : 1.5}
+        />
+      )}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={radius}
+        fill={color}
+        stroke="#FFFFFF"
+        strokeWidth={1.8}
+      />
+    </g>
+  );
+}
+
 export function TruthIndexChart({
+  brandName,
+  tagline,
+  earnedFloor,
   history,
   currentTruthIndex,
   currentIbeScore,
@@ -106,6 +226,8 @@ export function TruthIndexChart({
   const [visibility, setVisibility] = useState<TruthSeriesVisibility>('both');
   const [actorFilter, setActorFilter] = useState<TruthHistoryFilter>('all');
   const [scaleMode, setScaleMode] = useState<TruthScaleMode>('full');
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const points = useMemo(
     () => buildTruthHistorySeries(history, actorFilter),
@@ -119,9 +241,52 @@ export function TruthIndexChart({
   );
 
   const latestPoint = points.length > 0 ? points[points.length - 1] : null;
+  const inspectedPoint = useMemo(() => {
+    if (!selectedPointId) return latestPoint;
+    return points.find((p) => p.id === selectedPointId) ?? latestPoint;
+  }, [points, selectedPointId, latestPoint]);
+  const isPinnedOtherPoint =
+    inspectedPoint !== null && latestPoint !== null && inspectedPoint.id !== latestPoint.id;
+  const hasSignificantShift = useMemo(
+    () => points.some((p) => p.changeSignal.isSignificant),
+    [points]
+  );
   const showTruth = visibility === 'both' || visibility === 'truth';
   const showIbe = visibility === 'both' || visibility === 'ibe';
   const showMajorityGuide = 50 >= yDomain[0] && 50 <= yDomain[1];
+
+  function handleExportPdf() {
+    try {
+      const pdfBytes = buildTruthHistoryPdfBytes({
+        brandName,
+        tagline,
+        earnedFloor,
+        heartVersion: currentHeartVersion,
+        currentTruthIndex,
+        currentIbeScore,
+        points,
+        visibility,
+        actorFilter,
+        scaleMode,
+      });
+      const filename = buildTruthPdfFilename(brandName, currentHeartVersion);
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportStatus(
+        `Exported ${filename} (${points.length} ${points.length === 1 ? 'record' : 'records'}).`
+      );
+      window.setTimeout(() => setExportStatus(null), 4000);
+    } catch {
+      setExportStatus('Could not generate the Truth Check PDF right now.');
+    }
+  }
 
   return (
     <section
@@ -229,8 +394,28 @@ export function TruthIndexChart({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            data-testid="truth-export-pdf-btn"
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+            Export to PDF
+          </button>
         </div>
       </div>
+
+      {exportStatus && (
+        <p
+          role="status"
+          data-testid="truth-export-pdf-status"
+          className="text-xs font-semibold text-[#167A4D]"
+        >
+          {exportStatus}
+        </p>
+      )}
 
       {/* Hairline-Separated KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3.5 border-y border-[#ECECF5] tabular-nums">
@@ -331,6 +516,15 @@ export function TruthIndexChart({
               IBE Score (0–100)
             </span>
           )}
+          {hasSignificantShift && (
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="16" height="16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" fill="none" stroke="#167A4D" strokeOpacity="0.4" strokeWidth="1.5" />
+                <circle cx="8" cy="8" r="3" fill="#167A4D" />
+              </svg>
+              Significant shift
+            </span>
+          )}
           <span className="inline-flex items-center gap-2">
             <svg width="20" height="12" aria-hidden="true">
               <line
@@ -346,7 +540,9 @@ export function TruthIndexChart({
             50-point guide
           </span>
         </div>
-        <span className="text-[11px] text-[#55547A]">Hover any point for version notes</span>
+        <span className="text-[11px] text-[#55547A]">
+          Hover any point for change summary
+        </span>
       </div>
 
       {/* Recharts Dual-Line Chart or Empty State */}
@@ -395,6 +591,13 @@ export function TruthIndexChart({
             <LineChart
               data={points}
               margin={{ top: 12, right: 20, left: 0, bottom: 8 }}
+              onClick={(chartState) => {
+                const rawIdx = chartState?.activeTooltipIndex;
+                const idx = typeof rawIdx === 'number' ? rawIdx : Number(rawIdx);
+                if (Number.isInteger(idx) && idx >= 0 && idx < points.length) {
+                  setSelectedPointId(points[idx].id);
+                }
+              }}
             >
               <CartesianGrid stroke="#ECECF5" strokeDasharray="3 3" vertical={false} />
               <XAxis
@@ -415,7 +618,9 @@ export function TruthIndexChart({
               />
               <Tooltip
                 content={<TruthChartTooltip visibility={visibility} />}
-                cursor={{ stroke: '#9392B8', strokeWidth: 1, strokeDasharray: '3 3' }}
+                cursor={{ stroke: '#1B1464', strokeWidth: 1.25, strokeDasharray: '3 3', strokeOpacity: 0.45 }}
+                wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
+                allowEscapeViewBox={{ x: false, y: false }}
               />
               {showMajorityGuide && (
                 <ReferenceLine
@@ -439,8 +644,29 @@ export function TruthIndexChart({
                   stroke="#1B1464"
                   strokeWidth={2.25}
                   strokeDasharray="6 4"
-                  dot={{ r: 4, fill: '#1B1464', stroke: '#FFFFFF', strokeWidth: 1.8 }}
-                  activeDot={{ r: 6, fill: '#1B1464', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  dot={(props) =>
+                    renderHistoryDot({
+                      cx: props.cx,
+                      cy: props.cy,
+                      payload: props.payload as TruthHistoryPoint | undefined,
+                      color: '#1B1464',
+                      radius: 4,
+                      seriesPrefix: 'ibe',
+                      isSelected: inspectedPoint?.id === (props.payload as TruthHistoryPoint | undefined)?.id && isPinnedOtherPoint,
+                      onSelect: setSelectedPointId,
+                    })
+                  }
+                  activeDot={{
+                    r: 6,
+                    fill: '#1B1464',
+                    stroke: '#FFFFFF',
+                    strokeWidth: 2,
+                    style: { cursor: 'pointer' },
+                    onClick: (_event, dotData) => {
+                      const pt = (dotData as { payload?: TruthHistoryPoint } | undefined)?.payload;
+                      if (pt?.id) setSelectedPointId(pt.id);
+                    },
+                  }}
                   isAnimationActive={false}
                 />
               )}
@@ -451,8 +677,29 @@ export function TruthIndexChart({
                   name="Truth Index"
                   stroke="#167A4D"
                   strokeWidth={2.5}
-                  dot={{ r: 4.5, fill: '#167A4D', stroke: '#FFFFFF', strokeWidth: 2 }}
-                  activeDot={{ r: 6.5, fill: '#167A4D', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  dot={(props) =>
+                    renderHistoryDot({
+                      cx: props.cx,
+                      cy: props.cy,
+                      payload: props.payload as TruthHistoryPoint | undefined,
+                      color: '#167A4D',
+                      radius: 4.5,
+                      seriesPrefix: 'truth',
+                      isSelected: inspectedPoint?.id === (props.payload as TruthHistoryPoint | undefined)?.id && isPinnedOtherPoint,
+                      onSelect: setSelectedPointId,
+                    })
+                  }
+                  activeDot={{
+                    r: 6.5,
+                    fill: '#167A4D',
+                    stroke: '#FFFFFF',
+                    strokeWidth: 2,
+                    style: { cursor: 'pointer' },
+                    onClick: (_event, dotData) => {
+                      const pt = (dotData as { payload?: TruthHistoryPoint } | undefined)?.payload;
+                      if (pt?.id) setSelectedPointId(pt.id);
+                    },
+                  }}
                   isAnimationActive={false}
                 />
               )}
@@ -461,29 +708,53 @@ export function TruthIndexChart({
         </div>
       )}
 
-      {/* Latest Recorded Milestone Footer Readout */}
-      {latestPoint && (
+      {/* Selected / Latest Recorded Milestone Footer Readout */}
+      {inspectedPoint && (
         <div
           data-testid="truth-latest-history-readout"
           className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3.5 border-t border-[#ECECF5] text-xs"
         >
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[#17163F]">
-              <span className="font-semibold text-[#167A4D]">Latest milestone</span>
+              <span className="font-semibold text-[#167A4D]">
+                {isPinnedOtherPoint ? 'Selected milestone' : 'Latest milestone'}
+              </span>
               <span aria-hidden="true" className="text-[#9392B8]">·</span>
-              <span className="font-mono font-semibold">{latestPoint.isoDate}</span>
+              <span className="font-mono font-semibold">{inspectedPoint.isoDate}</span>
               <span aria-hidden="true" className="text-[#9392B8]">·</span>
-              <span className="text-[#55547A]">Brand Heart v{latestPoint.version}</span>
+              <span className="text-[#55547A]">Brand Heart v{inspectedPoint.version}</span>
               <span aria-hidden="true" className="text-[#9392B8]">·</span>
-              <span className="capitalize text-[#55547A]">{latestPoint.actor}</span>
+              <span className="capitalize text-[#55547A]">{inspectedPoint.actor}</span>
+              {inspectedPoint.changeSignal.isSignificant && (
+                <>
+                  <span aria-hidden="true" className="text-[#9392B8]">·</span>
+                  <span
+                    className={`font-semibold ${
+                      inspectedPoint.changeSignal.kind === 'significant_drop'
+                        ? 'text-[#C22F2F]'
+                        : 'text-[#167A4D]'
+                    }`}
+                  >
+                    {inspectedPoint.changeSignal.label}
+                  </span>
+                </>
+              )}
             </div>
-            <p className="text-[#55547A] leading-relaxed">{latestPoint.summary}</p>
+            <p className="text-[#55547A] leading-relaxed">{inspectedPoint.summary}</p>
           </div>
-          {points.length === 1 && (
+          {isPinnedOtherPoint ? (
+            <button
+              type="button"
+              onClick={() => setSelectedPointId(null)}
+              className="text-xs font-semibold text-[#0071BC] hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              Show latest
+            </button>
+          ) : points.length === 1 ? (
             <span className="text-[11px] font-medium text-[#55547A] shrink-0">
               Add another proof update to draw a multi-point trend line.
             </span>
-          )}
+          ) : null}
         </div>
       )}
     </section>

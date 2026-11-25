@@ -307,6 +307,17 @@ function workspaceFromFirestoreDoc(
     directoryListing: (data.directoryListing as BrandWorkspace['directoryListing']) ?? undefined,
     enterpriseMeta: (data.enterpriseMeta as BrandWorkspace['enterpriseMeta']) ?? undefined,
     talentProfile: (data.talentProfile as BrandWorkspace['talentProfile']) ?? undefined,
+    brandCite: (data.brandCite as BrandWorkspace['brandCite']) ?? undefined,
+    digitalInsights: (data.digitalInsights as BrandWorkspace['digitalInsights']) ?? undefined,
+    socialPublisher: (data.socialPublisher as BrandWorkspace['socialPublisher']) ?? undefined,
+    talentBookings: Array.isArray(data.talentBookings)
+      ? (data.talentBookings as BrandWorkspace['talentBookings'])
+      : [],
+    agencyOps: (data.agencyOps as BrandWorkspace['agencyOps']) ?? undefined,
+    namingSuite: (data.namingSuite as BrandWorkspace['namingSuite']) ?? undefined,
+    brandAnalyzer: (data.brandAnalyzer as BrandWorkspace['brandAnalyzer']) ?? undefined,
+    biExplorer: (data.biExplorer as BrandWorkspace['biExplorer']) ?? undefined,
+    dataConnectors: (data.dataConnectors as BrandWorkspace['dataConnectors']) ?? undefined,
     history: Array.isArray(data.history) ? (data.history as BrandWorkspace['history']) : [],
   };
 }
@@ -461,6 +472,172 @@ export async function saveWorkspaceToCloud(
         certificateCodes: workspace.talentProfile.certificateCodes.slice(0, 16),
       })
     : {};
+  const sanitizedBrandCite = workspace.brandCite
+    ? stripUndefined({
+        ...workspace.brandCite,
+        keywords: workspace.brandCite.keywords.slice(0, 10),
+        rivalNames: workspace.brandCite.rivalNames.slice(0, 5),
+        mentions: workspace.brandCite.mentions.slice(0, 60),
+        snapshots: workspace.brandCite.snapshots.slice(-30),
+        aiVisibilityChecks: (workspace.brandCite.aiVisibilityChecks ?? []).slice(0, 12),
+      })
+    : {};
+  const sanitizedDigitalInsights = workspace.digitalInsights
+    ? stripUndefined({
+        ...workspace.digitalInsights,
+        channels: workspace.digitalInsights.channels.slice(0, 10),
+        pacingSeries: workspace.digitalInsights.pacingSeries.slice(0, 14),
+      })
+    : {};
+  const sanitizedSocialPublisher = workspace.socialPublisher
+    ? stripUndefined({
+        preferredProvider: workspace.socialPublisher.preferredProvider,
+        defaultTimeSlots: workspace.socialPublisher.defaultTimeSlots.slice(0, 7),
+        hashtagGroups: workspace.socialPublisher.hashtagGroups.slice(0, 10),
+        posts: workspace.socialPublisher.posts.slice(0, 40),
+      })
+    : {};
+  const sanitizedTalentBookings = stripUndefined(
+    (workspace.talentBookings ?? []).slice(0, 30).map((b) => ({
+      ...b,
+      milestones: b.milestones.slice(0, 5),
+      timeline: b.timeline.slice(-40),
+      messages: b.messages.slice(-40),
+    }))
+  );
+  const sanitizedAgencyOps = workspace.agencyOps
+    ? stripUndefined({
+        retainer: workspace.agencyOps.retainer,
+        deliverables: (workspace.agencyOps.deliverables ?? []).slice(0, 40),
+        timeEntries: (workspace.agencyOps.timeEntries ?? []).slice(0, 80),
+        invoices: (workspace.agencyOps.invoices ?? []).slice(0, 24).map((inv) => ({
+          ...inv,
+          lineItems: (inv.lineItems ?? []).slice(0, 20),
+        })),
+        updatedAt: workspace.agencyOps.updatedAt || new Date().toISOString(),
+      })
+    : {};
+  const sanitizedNamingSuite = workspace.namingSuite
+    ? stripUndefined({
+        lastAudit: workspace.namingSuite.lastAudit,
+        candidates: (workspace.namingSuite.candidates ?? []).slice(0, 20),
+        namingGuide: workspace.namingSuite.namingGuide
+          ? {
+              ...workspace.namingSuite.namingGuide,
+              principles: (workspace.namingSuite.namingGuide.principles ?? []).slice(0, 12),
+              approvedPatterns: (workspace.namingSuite.namingGuide.approvedPatterns ?? []).slice(0, 12),
+              antiPatterns: (workspace.namingSuite.namingGuide.antiPatterns ?? []).slice(0, 12),
+              exampleNames: (workspace.namingSuite.namingGuide.exampleNames ?? []).slice(0, 12),
+              checklist: (workspace.namingSuite.namingGuide.checklist ?? []).slice(0, 15),
+            }
+          : undefined,
+        updatedAt: workspace.namingSuite.updatedAt || new Date().toISOString(),
+      })
+    : {};
+  const sanitizedBrandAnalyzer = workspace.brandAnalyzer
+    ? stripUndefined({
+        archetypeProfile: workspace.brandAnalyzer.archetypeProfile
+          ? {
+              ...workspace.brandAnalyzer.archetypeProfile,
+              positioningNotes: clampString(
+                workspace.brandAnalyzer.archetypeProfile.positioningNotes,
+                500,
+                ''
+              ),
+              scores: (workspace.brandAnalyzer.archetypeProfile.scores ?? []).slice(0, 12),
+              evidenceSummary: (workspace.brandAnalyzer.archetypeProfile.evidenceSummary ?? []).slice(0, 6),
+            }
+          : undefined,
+        touchpoints: (workspace.brandAnalyzer.touchpoints ?? []).slice(0, 20).map((tp) => ({
+          ...tp,
+          name: clampString(tp.name, 100, 'Touchpoint'),
+          locationLabel: clampString(tp.locationLabel, 120, ''),
+          copySample: clampString(tp.copySample, 600, ''),
+          colorsUsedHex: (tp.colorsUsedHex ?? []).slice(0, 6),
+          fontsUsed: clampString(tp.fontsUsed, 120, ''),
+          issues: (tp.issues ?? []).slice(0, 8),
+        })),
+        roadmap: (workspace.brandAnalyzer.roadmap ?? []).slice(0, 24).map((rm) => ({
+          ...rm,
+          title: clampString(rm.title, 140, 'Milestone'),
+          deliverable: clampString(rm.deliverable, 200, ''),
+        })),
+        guidelinesVersion: Math.max(1, Math.min(1000, Math.round(workspace.brandAnalyzer.guidelinesVersion || 1))),
+        lastExportedAt: workspace.brandAnalyzer.lastExportedAt
+          ? clampString(workspace.brandAnalyzer.lastExportedAt, 40, '')
+          : undefined,
+        updatedAt: workspace.brandAnalyzer.updatedAt || new Date().toISOString(),
+      })
+    : {};
+  const sanitizedBiExplorer = workspace.biExplorer
+    ? stripUndefined({
+        activeDashboardId: clampString(workspace.biExplorer.activeDashboardId, 80, 'dash-founder-pulse'),
+        savedCharts: (workspace.biExplorer.savedCharts ?? []).slice(0, 16).map((ch) => ({
+          ...ch,
+          id: clampString(ch.id, 80, 'chart'),
+          title: clampString(ch.title, 120, 'Custom Chart'),
+          subtitle: clampString(ch.subtitle, 220, ''),
+          span: ch.span === 'full' ? 'full' : 'half',
+          config: {
+            ...ch.config,
+            limit: Math.max(1, Math.min(24, Math.round(ch.config?.limit || 12))),
+            filters: {
+              ...(ch.config?.filters ?? {}),
+              brandIds: (ch.config?.filters?.brandIds ?? []).slice(0, 20),
+              minIbeScore: Math.max(0, Math.min(100, Number(ch.config?.filters?.minIbeScore) || 0)),
+            },
+          },
+        })),
+        dashboards: (workspace.biExplorer.dashboards ?? []).slice(0, 8).map((db) => ({
+          ...db,
+          id: clampString(db.id, 80, 'dash'),
+          name: clampString(db.name, 100, 'Executive Dashboard'),
+          description: clampString(db.description, 260, ''),
+          chartIds: (db.chartIds ?? []).slice(0, 12),
+        })),
+        updatedAt: workspace.biExplorer.updatedAt || new Date().toISOString(),
+      })
+    : {};
+  const sanitizedDataConnectors = workspace.dataConnectors
+    ? stripUndefined({
+        connectors: (workspace.dataConnectors.connectors ?? []).slice(0, 12).map((c) => ({
+          ...c,
+          id: clampString(c.id, 80, 'conn'),
+          name: clampString(c.name, 90, 'Connector'),
+          description: clampString(c.description, 220, ''),
+          endpointUrl: clampString(c.endpointUrl, 300, ''),
+          inlinePayload: c.inlinePayload ? clampString(c.inlinePayload, 4000, '') : undefined,
+          webhookToken: c.webhookToken ? clampString(c.webhookToken, 64, '') : undefined,
+          authHeaderName: c.authHeaderName ? clampString(c.authHeaderName, 40, '') : undefined,
+          authHint: c.authHint ? clampString(c.authHint, 16, '') : undefined,
+          authVerifiedAt: c.authVerifiedAt ? clampString(c.authVerifiedAt, 40, '') : undefined,
+          autoIngest: typeof c.autoIngest === 'boolean' ? c.autoIngest : undefined,
+          streamName: clampString(c.streamName, 60, 'stream'),
+          cursorField: clampString(c.cursorField, 40, 'published_at'),
+          primaryKeyField: clampString(c.primaryKeyField, 40, 'url'),
+          discoveredFields: (c.discoveredFields ?? []).slice(0, 16).map((f) => ({
+            ...f,
+            name: clampString(f.name, 60, 'field'),
+            sampleValue: clampString(f.sampleValue, 120, ''),
+          })),
+        })),
+        syncLogs: (workspace.dataConnectors.syncLogs ?? []).slice(0, 30).map((run) => ({
+          ...run,
+          id: clampString(run.id, 80, 'run'),
+          connectorName: clampString(run.connectorName, 90, 'Connector'),
+          errorMessage: run.errorMessage ? clampString(run.errorMessage, 240, '') : undefined,
+          logs: (run.logs ?? []).slice(0, 10).map((line) => ({
+            level: line.level,
+            message: clampString(line.message, 240, ''),
+          })),
+        })),
+        autoIngestEnabled:
+          typeof workspace.dataConnectors.autoIngestEnabled === 'boolean'
+            ? workspace.dataConnectors.autoIngestEnabled
+            : undefined,
+        updatedAt: workspace.dataConnectors.updatedAt || new Date().toISOString(),
+      })
+    : {};
   const sanitizedHistory = stripUndefined(workspace.history.slice(0, 40));
   const sanitizedInfra = stripUndefined(workspace.pillarInfrastructure ?? {});
   const sanitizedPerception = stripUndefined(workspace.pillarPerception ?? {});
@@ -510,6 +687,15 @@ export async function saveWorkspaceToCloud(
         directoryListing: sanitizedDirectoryListing,
         enterpriseMeta: sanitizedEnterpriseMeta,
         talentProfile: sanitizedTalentProfile,
+        brandCite: sanitizedBrandCite,
+        digitalInsights: sanitizedDigitalInsights,
+        socialPublisher: sanitizedSocialPublisher,
+        talentBookings: sanitizedTalentBookings,
+        agencyOps: sanitizedAgencyOps,
+        namingSuite: sanitizedNamingSuite,
+        brandAnalyzer: sanitizedBrandAnalyzer,
+        biExplorer: sanitizedBiExplorer,
+        dataConnectors: sanitizedDataConnectors,
         history: sanitizedHistory,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -547,6 +733,13 @@ export async function saveWorkspaceToCloud(
         gidJobs: sanitizedGidJobs,
         brandAssets: sanitizedBrandAssets,
         academyProgress: sanitizedAcademyProgress,
+        brandCite: sanitizedBrandCite,
+        digitalInsights: sanitizedDigitalInsights,
+        socialPublisher: sanitizedSocialPublisher,
+        namingSuite: sanitizedNamingSuite,
+        brandAnalyzer: sanitizedBrandAnalyzer,
+        biExplorer: sanitizedBiExplorer,
+        dataConnectors: sanitizedDataConnectors,
         history: sanitizedHistory,
         updatedAt: serverTimestamp(),
       });
@@ -592,6 +785,15 @@ export async function saveWorkspaceToCloud(
       directoryListing: sanitizedDirectoryListing,
       enterpriseMeta: sanitizedEnterpriseMeta,
       talentProfile: sanitizedTalentProfile,
+      brandCite: sanitizedBrandCite,
+      digitalInsights: sanitizedDigitalInsights,
+      socialPublisher: sanitizedSocialPublisher,
+      talentBookings: sanitizedTalentBookings,
+      agencyOps: sanitizedAgencyOps,
+      namingSuite: sanitizedNamingSuite,
+      brandAnalyzer: sanitizedBrandAnalyzer,
+      biExplorer: sanitizedBiExplorer,
+      dataConnectors: sanitizedDataConnectors,
       history: sanitizedHistory,
       updatedAt: serverTimestamp(),
     });

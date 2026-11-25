@@ -92,7 +92,7 @@ export const COMMERCIAL_PLANS: CommercialPlanDefinition[] = [
       helpersPerBrand: 1,
     },
     features: [
-      '75 Craft AI drafts & 60 Public Scans / month',
+      '75 Craft AI drafts & 60 Brand Cite checks / month',
       'AI Plug Levels 1–3 (Read, Brand Check, Proof Report Back)',
       'Get It Done job briefs, Brand Delivery Checks & Asset Library',
       'Outside Proof surveys, Rivals benchmarks & Joist Academy certs',
@@ -117,7 +117,7 @@ export const COMMERCIAL_PLANS: CommercialPlanDefinition[] = [
     features: [
       'Up to 25 client brands with white-label Share Links',
       'Explicit client private-answer consent & one-click handover',
-      '250 Craft AI drafts & 200 Public Scans / month',
+      '250 Craft AI drafts & 200 Brand Cite checks / month',
       'Verified Joist Talent & Agency Partner listing tools',
     ],
     stripePriceEnvMonthly: 'STRIPE_PRICE_AGENCY_MONTHLY',

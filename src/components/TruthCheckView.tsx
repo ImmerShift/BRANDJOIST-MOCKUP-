@@ -58,6 +58,9 @@ export function TruthCheckView({ workspace, score, onJumpToMission }: TruthCheck
     <div className="space-y-6">
       {/* Historical Evolution Line Chart: Truth Index & IBE Score (Recharts) */}
       <TruthIndexChart
+        brandName={workspace.name}
+        tagline={workspace.tagline}
+        earnedFloor={workspace.earnedFloor}
         history={workspace.history}
         currentTruthIndex={score.truthIndex}
         currentIbeScore={score.ibeScore}

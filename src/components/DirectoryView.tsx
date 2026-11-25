@@ -528,7 +528,7 @@ export function DirectoryView({
                     </div>
                     {entry.isVerifiedWebsite && (
                       <span
-                        title="Live HTTPS website checked via BrandJoist Public Scan"
+                        title="Live HTTPS website checked via BrandJoist Brand Cite"
                         className="text-[11px] font-semibold text-[#167A4D] inline-flex items-center gap-1 shrink-0"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />

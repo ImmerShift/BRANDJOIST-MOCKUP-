@@ -4,21 +4,34 @@ import {
   ExternalLink,
   Globe,
   Loader2,
+  MapPin,
+  Radio,
+  SearchCheck,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Workflow,
 } from 'lucide-react';
 import { PILLARS } from '../domain/scoring';
 import { validatePublicScanUrl } from '../domain/scanUtils';
 import { getStage2Allowances, getWorkspaceMonthlyUsage } from '../domain/stage2';
+import { AiVisibilityView } from './AiVisibilityView';
+import { BrandCiteHub } from './BrandCiteHub';
+import { DataConnectorHubView, type DataConnectorSyncCommit } from './DataConnectorHubView';
 import { LiveGroundingPanel } from './LiveGroundingPanel';
 import type {
   AccessTier,
+  AiVisibilityGap,
+  BrandCiteMention,
+  BrandCiteState,
   BrandWorkspace,
+  DataConnectorHubState,
   PillarId,
   ScanFinding,
   ScanReport,
 } from '../domain/types';
+
+type BrandCiteSubTab = 'mentions' | 'ai_visibility' | 'website' | 'grounding' | 'connectors';
 
 interface PublicScanViewProps {
   workspace: BrandWorkspace;
@@ -26,6 +39,12 @@ interface PublicScanViewProps {
   onScanComplete: (report: ScanReport) => void;
   onConfirmFinding: (finding: ScanFinding) => void;
   onJumpToMission: (pillarId: PillarId, itemId?: string) => void;
+  onUpdateBrandCite: (next: BrandCiteState, summary: string) => void;
+  onSaveCitationAsProof: (mention: BrandCiteMention) => void;
+  onSendCitationToPlan: (mention: BrandCiteMention) => void;
+  onSendVisibilityGapToPlan: (checkId: string, gap: AiVisibilityGap) => void;
+  onUpdateDataConnectors?: (next: DataConnectorHubState, summary: string) => void;
+  onCommitConnectorSync?: (commit: DataConnectorSyncCommit) => void;
 }
 
 export function PublicScanView({
@@ -34,7 +53,14 @@ export function PublicScanView({
   onScanComplete,
   onConfirmFinding,
   onJumpToMission,
+  onUpdateBrandCite,
+  onSaveCitationAsProof,
+  onSendCitationToPlan,
+  onSendVisibilityGapToPlan,
+  onUpdateDataConnectors,
+  onCommitConnectorSync,
 }: PublicScanViewProps) {
+  const [subTab, setSubTab] = useState<BrandCiteSubTab>('mentions');
   const [urlInput, setUrlInput] = useState(
     workspace.websiteUrl || workspace.lastScan?.inputUrl || ''
   );
@@ -63,7 +89,7 @@ export function PublicScanView({
     }
     if (scansRemaining <= 0) {
       setError(
-        `You have used all ${allowances.monthlyScansLimit} monthly public scans on your current plan.`
+        `You have used all ${allowances.monthlyScansLimit} monthly Brand Cite checks on your current plan.`
       );
       return;
     }
@@ -80,13 +106,13 @@ export function PublicScanView({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data?.error || 'Could not complete the public scan.');
+        setError(data?.error || 'Could not complete the Brand Cite check.');
         return;
       }
       setConfirmedIds({});
       onScanComplete(data as ScanReport);
     } catch {
-      setError('Unable to reach the BrandJoist scan service right now. Please try again.');
+      setError('Unable to reach the BrandJoist Brand Cite service right now. Please try again.');
     } finally {
       setScanning(false);
     }
@@ -102,24 +128,143 @@ export function PublicScanView({
 
   return (
     <div className="space-y-6">
-      {/* Header & Scanner Input */}
-      <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-[#0071BC]">
-              Public Presence Scan · Stage 2 (Ch. 18)
-            </p>
-            <h1 className="font-display text-2xl font-bold text-[#17163F]">
-              Scan your public website — react, do not start cold
-            </h1>
-            <p className="text-sm text-[#55547A] max-w-2xl leading-relaxed">
-              BrandJoist reads only public information anyone can see in a browser (HTTPS, mobile viewport, page title, accessibility basics, privacy and contact links). It never logs in, never probes private systems, and always asks you to confirm each finding before writing it to your Brand Heart.
-            </p>
-          </div>
+      {/* Brand Cite Sub-Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Brand Cite sections"
+        className="flex flex-wrap items-center gap-2 border-b border-[#D9D9E7] pb-3"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'mentions'}
+          onClick={() => setSubTab('mentions')}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            subTab === 'mentions'
+              ? 'bg-[#1B1464] text-white'
+              : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+          }`}
+        >
+          <Radio
+            className={`w-3.5 h-3.5 ${subTab === 'mentions' ? 'text-[#FBB03B]' : 'text-[#0071BC]'}`}
+            aria-hidden="true"
+          />
+          Mentions &amp; Analytics
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'ai_visibility'}
+          onClick={() => setSubTab('ai_visibility')}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            subTab === 'ai_visibility'
+              ? 'bg-[#1B1464] text-white'
+              : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+          }`}
+        >
+          <SearchCheck
+            className={`w-3.5 h-3.5 ${subTab === 'ai_visibility' ? 'text-[#FBB03B]' : 'text-[#0071BC]'}`}
+            aria-hidden="true"
+          />
+          AI Search Visibility
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'website'}
+          onClick={() => setSubTab('website')}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            subTab === 'website'
+              ? 'bg-[#1B1464] text-white'
+              : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+          }`}
+        >
+          <Globe
+            className={`w-3.5 h-3.5 ${subTab === 'website' ? 'text-[#FBB03B]' : 'text-[#55547A]'}`}
+            aria-hidden="true"
+          />
+          Website Audit
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'grounding'}
+          onClick={() => setSubTab('grounding')}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            subTab === 'grounding'
+              ? 'bg-[#1B1464] text-white'
+              : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+          }`}
+        >
+          <MapPin
+            className={`w-3.5 h-3.5 ${subTab === 'grounding' ? 'text-[#FBB03B]' : 'text-[#55547A]'}`}
+            aria-hidden="true"
+          />
+          Search &amp; Maps Lookup
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          data-testid="brandcite-tab-connectors"
+          aria-selected={subTab === 'connectors'}
+          onClick={() => setSubTab('connectors')}
+          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            subTab === 'connectors'
+              ? 'bg-[#1B1464] text-white'
+              : 'bg-white border border-[#D9D9E7] text-[#26254A] hover:bg-[#F5F5FA]'
+          }`}
+        >
+          <Workflow
+            className={`w-3.5 h-3.5 ${subTab === 'connectors' ? 'text-[#FBB03B]' : 'text-[#0071BC]'}`}
+            aria-hidden="true"
+          />
+          Connector Pipelines
+        </button>
+      </div>
+
+      {subTab === 'mentions' && (
+        <BrandCiteHub
+          workspace={workspace}
+          onUpdateBrandCite={onUpdateBrandCite}
+          onSaveCitationAsProof={onSaveCitationAsProof}
+          onSendCitationToPlan={onSendCitationToPlan}
+          onJumpToMission={onJumpToMission}
+        />
+      )}
+
+      {subTab === 'ai_visibility' && (
+        <AiVisibilityView
+          workspace={workspace}
+          onUpdateBrandCite={onUpdateBrandCite}
+          onSendVisibilityGapToPlan={onSendVisibilityGapToPlan}
+          onJumpToMission={onJumpToMission}
+        />
+      )}
+
+      {subTab === 'website' && (
+        <>
+          {/* Header & Scanner Input */}
+          <section className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-[#0071BC]">
+                  Brand Cite · Live Website Signals (Ch. 18)
+                </p>
+                <h1 className="font-display text-2xl font-bold text-[#17163F]">
+                  Cite your public website — react, do not start cold
+                </h1>
+                <p className="text-sm text-[#55547A] max-w-2xl leading-relaxed">
+                  Brand Cite reads only public information anyone can see in a browser (HTTPS, mobile viewport, page title, accessibility basics, privacy and contact links). It never logs in, never probes private systems, and always asks you to confirm each citation before writing it to your Brand Heart.
+                </p>
+              </div>
           <div className="text-xs text-[#55547A] sm:text-right shrink-0 tabular-nums space-y-0.5">
             <p className="font-semibold text-[#17163F]">{allowances.tierLabel}</p>
             <p>
-              Scans left this month:{' '}
+              Brand Cite checks left:{' '}
               <strong className="text-[#1B1464]">
                 {scansRemaining}/{allowances.monthlyScansLimit}
               </strong>
@@ -154,12 +299,12 @@ export function PublicScanView({
                 {scanning ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    Scanning public page...
+                    Checking Brand Cite...
                   </>
                 ) : (
                   <>
                     <Globe className="w-4 h-4" aria-hidden="true" />
-                    Scan Public Website
+                    Run Brand Cite
                   </>
                 )}
               </button>
@@ -326,16 +471,29 @@ export function PublicScanView({
         <section className="bg-white border border-dashed border-[#C7C6DD] rounded-xl p-8 text-center space-y-2">
           <Globe className="w-7 h-7 text-[#55547A] mx-auto" aria-hidden="true" />
           <h2 className="font-display text-base font-bold text-[#17163F]">
-            No live scan saved for {workspace.name} yet
+            No Brand Cite check saved for {workspace.name} yet
           </h2>
           <p className="text-sm text-[#55547A] max-w-md mx-auto">
-            Enter your public website above to gather verified HTTPS, mobile, accessibility, contact, and policy signals in seconds.
+            Enter your public website above to gather verified HTTPS, mobile, accessibility, contact, and policy citations in seconds.
           </p>
-        </section>
+          </section>
+        )}
+        </>
       )}
 
-      {/* Live Google Search & Google Maps Grounding */}
-      <LiveGroundingPanel workspace={workspace} context="public_scan" />
+      {subTab === 'grounding' && (
+        <LiveGroundingPanel workspace={workspace} context="public_scan" />
+      )}
+
+      {subTab === 'connectors' && onUpdateDataConnectors && onCommitConnectorSync && (
+        <DataConnectorHubView
+          workspace={workspace}
+          contextSurface="brand_cite"
+          onUpdateDataConnectors={onUpdateDataConnectors}
+          onCommitConnectorSync={onCommitConnectorSync}
+          onJumpToMission={onJumpToMission}
+        />
+      )}
     </div>
   );
 }

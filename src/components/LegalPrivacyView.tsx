@@ -698,7 +698,7 @@ export function LegalPrivacyView({
                         </p>
                       </div>
                       <div className="p-2.5 rounded-lg bg-[#F5F5FA] border border-[#ECECF5]">
-                        <p className="text-[11px] text-[#55547A]">Public Scans</p>
+                        <p className="text-[11px] text-[#55547A]">Brand Cite</p>
                         <p className="font-mono text-sm font-bold text-[#17163F]">
                           {usage.scansUsed}/{allowances.monthlyScansLimit}
                         </p>

@@ -144,7 +144,7 @@ export function validatePublicScanUrl(rawInput: string): ValidatedScanUrl | Inva
 
   // Only allow standard HTTP(S) ports
   if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
-    return { ok: false, error: 'Public Scan only checks standard web ports (80 and 443).' };
+    return { ok: false, error: 'Brand Cite only checks standard web ports (80 and 443).' };
   }
 
   parsed.hash = '';
