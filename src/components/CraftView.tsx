@@ -19,8 +19,10 @@ import {
 import { BrandAnalyzerView } from './BrandAnalyzerView';
 import { BrandLogoStarter } from './BrandLogoStarter';
 import { BrandWebsiteGenerator } from './BrandWebsiteGenerator';
+import { LiveWebsiteTokenExtractor } from './LiveWebsiteTokenExtractor';
 import { NamingSuiteView } from './NamingSuiteView';
 import { SocialPublisherView } from './SocialPublisherView';
+import { UnderlineTabs } from './ui/Primitives';
 import {
   buildCraftBrandHeartPayload,
   CRAFT_RECIPES,
@@ -35,6 +37,7 @@ import {
 import type {
   AccessTier,
   BrandAnalyzerState,
+  BrandItemRecord,
   BrandScoreSummary,
   BrandWorkspace,
   CraftedArtifact,
@@ -49,6 +52,7 @@ import type {
 export type CraftStudioTabId =
   | 'documents'
   | 'analyzer'
+  | 'tokens'
   | 'naming'
   | 'social'
   | 'logo'
@@ -69,6 +73,7 @@ interface CraftViewProps {
   onApplyBrandName?: (nextName: string) => void;
   onUpdateBrandAnalyzer: (next: BrandAnalyzerState, summary: string) => void;
   onSendAnalyzerFixToPlan: (step: CustomPlanStep, summary: string) => void;
+  onSaveItem?: (itemId: string, record: BrandItemRecord, summary: string) => void;
 }
 
 export function CraftView({
@@ -86,6 +91,7 @@ export function CraftView({
   onApplyBrandName,
   onUpdateBrandAnalyzer,
   onSendAnalyzerFixToPlan,
+  onSaveItem,
 }: CraftViewProps) {
   const [studioTab, setStudioTab] = useState<CraftStudioTabId>(
     initialStudioTab ?? 'documents'
@@ -242,7 +248,7 @@ export function CraftView({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-[#0071BC]">
-              Craft Studio · Documents, Brand Analyzer, Naming Lab, Social Publisher, Logo Starter &amp; Website Layout
+              Craft Studio · Documents, Brand Analyzer, Naming Lab, Social Publisher, Logo Starter, Website Layout &amp; Website Tokens
             </p>
             <h2 className="font-display text-xl font-bold text-[#17163F] mt-0.5">
               Make real brand deliverables from your Brand Heart
@@ -258,102 +264,56 @@ export function CraftView({
         </div>
 
         {/* Craft Studio Mode Switcher */}
-        <div
-          role="tablist"
-          aria-label="Craft Studio tools"
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F5F5FA] border border-[#D9D9E7]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'documents'}
-            data-testid="craft-tab-documents"
-            onClick={() => setStudioTab('documents')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'documents'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-            Documents (3 Recipes)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'analyzer'}
-            data-testid="craft-tab-analyzer"
-            onClick={() => setStudioTab('analyzer')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'analyzer'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            Brand Analyzer
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'naming'}
-            data-testid="craft-tab-naming"
-            onClick={() => setStudioTab('naming')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'naming'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            Naming Lab
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'social'}
-            data-testid="craft-tab-social"
-            onClick={() => setStudioTab('social')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'social'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-            Social Publisher
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'logo'}
-            data-testid="craft-tab-logo"
-            onClick={() => setStudioTab('logo')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'logo'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5" aria-hidden="true" />
-            Logo Starter (.svg)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={studioTab === 'website'}
-            data-testid="craft-tab-website"
-            onClick={() => setStudioTab('website')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              studioTab === 'website'
-                ? 'bg-[#1B1464] text-white'
-                : 'text-[#55547A] hover:text-[#17163F]'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-            Website Layout (.html)
-          </button>
-        </div>
+        <UnderlineTabs
+          ariaLabel="Craft Studio tools"
+          activeId={studioTab}
+          onChange={setStudioTab}
+          tabs={[
+            {
+              id: 'documents',
+              label: 'Documents',
+              count: 3,
+              icon: FileText,
+              testId: 'craft-tab-documents',
+            },
+            {
+              id: 'analyzer',
+              label: 'Brand Analyzer',
+              icon: Compass,
+              testId: 'craft-tab-analyzer',
+            },
+            {
+              id: 'tokens',
+              label: 'Website Tokens',
+              icon: Palette,
+              testId: 'craft-tab-tokens',
+            },
+            {
+              id: 'naming',
+              label: 'Naming Lab',
+              icon: Sparkles,
+              testId: 'craft-tab-naming',
+            },
+            {
+              id: 'social',
+              label: 'Social Publisher',
+              icon: Calendar,
+              testId: 'craft-tab-social',
+            },
+            {
+              id: 'logo',
+              label: 'Logo Starter',
+              icon: Palette,
+              testId: 'craft-tab-logo',
+            },
+            {
+              id: 'website',
+              label: 'Website Layout',
+              icon: Globe,
+              testId: 'craft-tab-website',
+            },
+          ]}
+        />
 
         {studioTab === 'documents' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -414,6 +374,14 @@ export function CraftView({
           score={score}
           onUpdateBrandAnalyzer={onUpdateBrandAnalyzer}
           onSendFixToPlan={onSendAnalyzerFixToPlan}
+        />
+      )}
+
+      {studioTab === 'tokens' && (
+        <LiveWebsiteTokenExtractor
+          workspace={workspace}
+          onSaveItem={onSaveItem}
+          onJumpToMission={onJumpToMission}
         />
       )}
 

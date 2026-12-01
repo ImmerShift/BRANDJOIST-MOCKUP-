@@ -178,7 +178,8 @@ export function getProofShelfStatus(
 }
 
 /**
- * Enforces the SRS fact-tag invariant: `verified` requires valid, non-expired proof.
+ * Enforces the SRS fact-tag invariant: `verified` requires valid, non-expired proof
+ * that has not failed live Proof Check (`unreachable` / `mismatch`).
  */
 export function getEffectiveFactTag(
   record: BrandItemRecord | undefined,
@@ -186,6 +187,10 @@ export function getEffectiveFactTag(
 ): FactTag {
   if (!record || record.notForUs) return 'missing';
   if (record.factTag === 'verified') {
+    const verdict = record.proof?.verification?.verdict;
+    if (verdict === 'unreachable' || verdict === 'mismatch') {
+      return record.answer.trim().length > 0 ? 'self_reported' : 'missing';
+    }
     const shelf = getProofShelfStatus(record.proof, now);
     if (shelf === 'active' || shelf === 'grace') {
       return 'verified';
@@ -208,6 +213,10 @@ export function getPartState(
   if (!record) return 'missing';
   if (record.notForUs) return 'not_for_us';
   if (record.factTag === 'verified') {
+    const verdict = record.proof?.verification?.verdict;
+    if (verdict === 'unreachable' || verdict === 'mismatch') {
+      return record.answer.trim().length > 0 ? 'claimed' : 'missing';
+    }
     const shelf = getProofShelfStatus(record.proof, now);
     if (shelf === 'expired') return 'expired';
     if (shelf === 'active' || shelf === 'grace') return 'proven';
@@ -700,8 +709,14 @@ export function rankPlanSteps(steps: RankedPlanStep[]): RankedPlanStep[] {
     const groupB = b.status === 'done' ? 2 : b.isBlocked ? 1 : 0;
     if (groupA !== groupB) return groupA - groupB;
 
-    if (groupA === 0 && a.isQuickWin !== b.isQuickWin) {
-      return a.isQuickWin ? -1 : 1;
+    if (groupA === 0) {
+      const brokenA = a.id.startsWith('broken-proof-') ? 1 : 0;
+      const brokenB = b.id.startsWith('broken-proof-') ? 1 : 0;
+      if (brokenA !== brokenB) return brokenB - brokenA;
+
+      if (a.isQuickWin !== b.isQuickWin) {
+        return a.isQuickWin ? -1 : 1;
+      }
     }
 
     if (b.priorityScore !== a.priorityScore) {
@@ -723,10 +738,17 @@ export function buildWorkspacePlan(
 ): RankedPlanStep[] {
   const steps: RankedPlanStep[] = [];
 
+  const openBrokenProofItemIds = new Set(
+    workspace.customPlanSteps
+      .filter((s) => s.status !== 'done' && s.id.startsWith('broken-proof-') && s.linkedItemId)
+      .map((s) => s.linkedItemId!)
+  );
+
   for (const tmpl of catalog) {
     const rec = workspace.items[tmpl.id];
     if (rec?.notForUs) continue;
     if (rec === undefined && !tmpl.appliesTo.includes(workspace.brandType)) continue;
+    if (openBrokenProofItemIds.has(tmpl.id)) continue;
 
     const partState = getPartState(rec, now);
     const override = workspace.planOverrides[tmpl.id];

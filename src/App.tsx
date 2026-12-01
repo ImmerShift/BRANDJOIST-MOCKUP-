@@ -3,35 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
-  Compass,
-  ClipboardCheck,
-  Heart,
-  Scale,
-  ListChecks,
-  Sparkles,
-  Share2,
-  ShieldCheck,
   Plus,
   Menu,
-  X,
-  LogIn,
-  Cloud,
-  Globe,
-  Repeat,
-  RefreshCw,
-  Wrench,
-  Building2,
-  GitCompare,
-  Radar,
-  Briefcase,
-  GraduationCap,
-  UserCheck,
-  BookOpen,
-  Layers,
-  BarChart3,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
 } from 'lucide-react';
 import { auth, FOUNDER_ADMIN_EMAIL, googleProvider } from './firebase';
 import {
@@ -60,10 +39,12 @@ import {
   updateCloudUserPreferences,
 } from './services/cloudSync';
 import { unregisterAiPlugFromGateway } from './services/aiPlugClient';
+import { runLinkProofCheck } from './services/proofVault';
 import { BrandJoistLogo } from './components/BrandJoistLogo';
 import { BrandMapView } from './components/BrandMapView';
 import { MissionsView } from './components/MissionsView';
 import { BrandHeartView } from './components/BrandHeartView';
+import type { SmartProofScannerProgress } from './components/SmartProofScannerBar';
 import { TruthCheckView } from './components/TruthCheckView';
 import { PlanView } from './components/PlanView';
 import { CraftView, type CraftStudioTabId } from './components/CraftView';
@@ -75,7 +56,7 @@ import { PublicScanView } from './components/PublicScanView';
 import { KeepingItUpView } from './components/KeepingItUpView';
 import { RecheckView } from './components/RecheckView';
 import { BookToolsView } from './components/BookToolsView';
-import { OutsideProofView } from './components/OutsideProofView';
+import { OutsideProofView, type OutsideProofSubTab } from './components/OutsideProofView';
 import { RivalsView } from './components/RivalsView';
 import { AgencyStudioView } from './components/AgencyStudioView';
 import { GetItDoneView } from './components/GetItDoneView';
@@ -88,13 +69,41 @@ import { HelperOnboardingView } from './components/HelperOnboardingView';
 import { HelperWelcomeBanner } from './components/HelperWelcomeBanner';
 import { AnonymousInsideCheckView } from './components/AnonymousInsideCheckView';
 import { DigitalInsightsView } from './components/DigitalInsightsView';
+import { WorkspaceSidebar } from './components/WorkspaceSidebar';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { AppToaster, notify } from './components/ui/Toaster';
 import type { DataConnectorSyncCommit } from './components/DataConnectorHubView';
+import {
+  buildCommandEntries,
+  ensureSectionExpandedForTab,
+  getNavItemMeta,
+  loadSidebarUiState,
+  recordRecentTab,
+  saveSidebarUiState,
+  type CommandActionKind,
+  type NavSectionId,
+  type SidebarFocusMode,
+  type TabId,
+} from './domain/navigation';
 import {
   createDefaultBrandCiteState,
   suggestItemIdForCitation,
 } from './domain/brandCite';
 import { createDefaultSocialPublisherState } from './domain/socialPublisher';
 import { evaluateWorkspace, isValidProof } from './domain/scoring';
+import {
+  applySmartProofScanResults,
+  buildBrokenProofStepId,
+  collectVerifiedLinkScanTargets,
+  computeNextScheduledScanAt,
+  describeBrokenProofReason,
+  isBrokenProofVerification,
+  isPeriodicScanDue,
+  type SmartProofScanItemOutcome,
+  type SmartProofScanRunSummary,
+  type SmartScanCadence,
+  type SmartScanScheduleConfig,
+} from './domain/smartProofScanner';
 import { SEED_CATALOG } from './domain/seedCatalog';
 import { buildRecheckSnapshot, getWorkspaceMonthlyUsage } from './domain/stage2';
 import { decodeCertificateToken } from './domain/stage4';
@@ -153,6 +162,7 @@ import type {
   DigitalInsightsState,
   DirectoryListingConfig,
   EnterpriseMeta,
+  FloorId,
   GidJob,
   InfrastructureStep,
   InsideCheckLinkSettings,
@@ -164,6 +174,7 @@ import type {
   OutsideProofData,
   PillarId,
   PlanStepStatus,
+  ProofAttachment,
   PublicDirectoryEntry,
   RankedPlanStep,
   RivalProfile,
@@ -178,78 +189,7 @@ import type {
   TodaysAct,
 } from './domain/types';
 
-type TabId =
-  | 'map'
-  | 'scan'
-  | 'missions'
-  | 'heart'
-  | 'truth'
-  | 'plan'
-  | 'gid'
-  | 'insights'
-  | 'talent'
-  | 'academy'
-  | 'keep'
-  | 'outside'
-  | 'rivals'
-  | 'recheck'
-  | 'tools'
-  | 'craft'
-  | 'directory'
-  | 'share'
-  | 'agency'
-  | 'enterprise'
-  | 'account';
-
-interface NavSection {
-  title: string;
-  items: Array<{
-    id: TabId;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }>;
-}
-
-const NAV_SECTIONS: NavSection[] = [
-  {
-    title: 'Core Brand Heart',
-    items: [
-      { id: 'map', label: 'Brand Map', icon: Compass },
-      { id: 'scan', label: 'Brand Cite', icon: Globe },
-      { id: 'missions', label: 'Missions', icon: ClipboardCheck },
-      { id: 'heart', label: 'Brand Heart', icon: Heart },
-      { id: 'truth', label: 'Truth Check', icon: Scale },
-      { id: 'plan', label: 'Plan', icon: ListChecks },
-    ],
-  },
-  {
-    title: 'Build, Check & Learn',
-    items: [
-      { id: 'insights', label: 'Digital Insights', icon: BarChart3 },
-      { id: 'gid', label: 'Get It Done', icon: Briefcase },
-      { id: 'talent', label: 'Talent Market', icon: UserCheck },
-      { id: 'craft', label: 'Craft', icon: Sparkles },
-      { id: 'academy', label: 'Academy', icon: GraduationCap },
-      { id: 'keep', label: 'Keeping It Up', icon: Repeat },
-      { id: 'outside', label: 'Outside Proof', icon: Radar },
-      { id: 'rivals', label: 'Rivals', icon: GitCompare },
-      { id: 'recheck', label: 'Re-Check', icon: RefreshCw },
-      { id: 'tools', label: 'Book Tools', icon: Wrench },
-    ],
-  },
-  {
-    title: 'Ecosystem & Scale',
-    items: [
-      { id: 'directory', label: 'Brand Directory', icon: BookOpen },
-      { id: 'share', label: 'Share & AI Plug', icon: Share2 },
-      { id: 'agency', label: 'Agency Studio', icon: Building2 },
-      { id: 'enterprise', label: 'Enterprise Studio', icon: Layers },
-      { id: 'account', label: 'Account & Privacy', icon: ShieldCheck },
-    ],
-  },
-];
-
-const NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
+// Navigation metadata & command palette entries are defined in ./domain/navigation.ts
 
 export default function App() {
   // Check for incoming ?share=<encoded>, ?s=<shareToken>, ?cert=<token_or_code>, ?invite=<token>, or ?inside=<surveyToken>
@@ -349,6 +289,19 @@ export default function App() {
   const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('map');
+  const initialSidebarUi = useMemo(() => loadSidebarUiState('map'), []);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(initialSidebarUi.collapsed);
+  const [sidebarFocusMode, setSidebarFocusMode] = useState<SidebarFocusMode>(
+    initialSidebarUi.focusMode
+  );
+  const [expandedSections, setExpandedSections] = useState<Record<NavSectionId, boolean>>(
+    initialSidebarUi.expandedSections
+  );
+  const [recentTabs, setRecentTabs] = useState<TabId[]>(initialSidebarUi.recentTabs);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [outsideInitialSubTab, setOutsideInitialSubTab] = useState<OutsideProofSubTab | undefined>(
+    undefined
+  );
   const [missionPillar, setMissionPillar] = useState<PillarId>('core_story');
   const [missionFocusItem, setMissionFocusItem] = useState<string | null>(null);
   const [focusedGidJobId, setFocusedGidJobId] = useState<string | null>(null);
@@ -359,6 +312,81 @@ export default function App() {
   const [craftInitialTab, setCraftInitialTab] = useState<CraftStudioTabId>('documents');
   const [showNewBrand, setShowNewBrand] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Smart Proof Scanner per-workspace periodic schedule & live progress
+  const SMART_SCANNER_STORAGE_KEY = 'brandjoist_smart_proof_scanner_v1';
+  const [smartScannerConfigs, setSmartScannerConfigs] = useState<
+    Record<string, SmartScanScheduleConfig>
+  >(() => {
+    try {
+      const raw = localStorage.getItem('brandjoist_smart_proof_scanner_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, SmartScanScheduleConfig>;
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // Ignore storage parse failures
+    }
+    return {};
+  });
+  const [smartScannerProgress, setSmartScannerProgress] = useState<SmartProofScannerProgress>({
+    running: false,
+    current: 0,
+    total: 0,
+    activeLabel: '',
+  });
+  const smartScannerRunningRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SMART_SCANNER_STORAGE_KEY, JSON.stringify(smartScannerConfigs));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [smartScannerConfigs]);
+
+  // Persist collapsible sidebar, focus mode & recent tabs preferences
+  useEffect(() => {
+    saveSidebarUiState({
+      collapsed: sidebarCollapsed,
+      focusMode: sidebarFocusMode,
+      expandedSections,
+      recentTabs,
+    });
+  }, [sidebarCollapsed, sidebarFocusMode, expandedSections, recentTabs]);
+
+  // Keep active tab's section expanded and update MRU history
+  useEffect(() => {
+    setExpandedSections((prev) => ensureSectionExpandedForTab(prev, activeTab));
+    setRecentTabs((prev) => recordRecentTab(prev, activeTab, 5));
+  }, [activeTab]);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K (Command Palette) & Cmd/Ctrl+B (Toggle Sidebar)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setMobileMenuOpen(false);
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        const target = e.target as HTMLElement | null;
+        const isEditable =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable);
+        if (!isEditable) {
+          e.preventDefault();
+          setSidebarCollapsed((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Live Firestore Public Feeds (Directory + Joist Talent Market)
   const [liveDirectoryEntries, setLiveDirectoryEntries] = useState<PublicDirectoryEntry[]>([]);
@@ -769,6 +797,214 @@ export default function App() {
     updateWorkspaceById(activeWorkspace.id, updater, historySummary, cloudAction);
   }
 
+  const activeSmartScannerConfig: SmartScanScheduleConfig = useMemo(() => {
+    const saved = smartScannerConfigs[activeWorkspace.id];
+    if (saved) return saved;
+    return {
+      cadence: '1h',
+      nextRunAt: computeNextScheduledScanAt('1h'),
+    };
+  }, [smartScannerConfigs, activeWorkspace.id]);
+
+  const activeWorkspaceRef = useRef(activeWorkspace);
+  activeWorkspaceRef.current = activeWorkspace;
+  const activeSmartScannerConfigRef = useRef(activeSmartScannerConfig);
+  activeSmartScannerConfigRef.current = activeSmartScannerConfig;
+
+  function handleChangeSmartScanCadence(cadence: SmartScanCadence) {
+    const nowIso = new Date().toISOString();
+    const nextRunAt = computeNextScheduledScanAt(cadence, nowIso);
+    setSmartScannerConfigs((prev) => ({
+      ...prev,
+      [activeWorkspace.id]: {
+        ...(prev[activeWorkspace.id] ?? activeSmartScannerConfig),
+        cadence,
+        nextRunAt,
+      },
+    }));
+  }
+
+  async function handleRunSmartProofScan(trigger: 'manual' | 'scheduled' = 'manual') {
+    if (smartScannerRunningRef.current) return;
+    const targetWs = activeWorkspaceRef.current;
+    const currentConfig = activeSmartScannerConfigRef.current;
+    const targets = collectVerifiedLinkScanTargets(targetWs).slice(0, 12);
+    const ranAt = new Date().toISOString();
+
+    if (targets.length === 0) {
+      const emptySummary: SmartProofScanRunSummary = {
+        ranAt,
+        trigger,
+        totalScanned: 0,
+        passedCount: 0,
+        brokenCount: 0,
+        tasksCreatedCount: 0,
+        brokenItems: [],
+      };
+      setSmartScannerConfigs((prev) => ({
+        ...prev,
+        [targetWs.id]: {
+          ...currentConfig,
+          lastRunAt: ranAt,
+          nextRunAt: computeNextScheduledScanAt(currentConfig.cadence, ranAt),
+          lastSummary: emptySummary,
+        },
+      }));
+      if (trigger === 'manual') {
+        notify.info('Smart Proof Scanner', 'No active verified proof links found to crawl.');
+      }
+      return;
+    }
+
+    smartScannerRunningRef.current = true;
+    setSmartScannerProgress({
+      running: true,
+      current: 0,
+      total: targets.length,
+      activeLabel: targets[0].itemTitle,
+    });
+
+    const outcomes: SmartProofScanItemOutcome[] = [];
+    try {
+      for (let idx = 0; idx < targets.length; idx += 1) {
+        const target = targets[idx];
+        setSmartScannerProgress({
+          running: true,
+          current: idx + 1,
+          total: targets.length,
+          activeLabel: target.itemTitle,
+        });
+        try {
+          const verification = await runLinkProofCheck({
+            url: target.url,
+            claimText: target.answer,
+            itemTitle: target.itemTitle,
+            useAi: true,
+          });
+          const broken = isBrokenProofVerification(verification);
+          outcomes.push({
+            target,
+            verification,
+            broken,
+            reason: broken ? describeBrokenProofReason(verification) : '',
+          });
+        } catch (err: unknown) {
+          const fallbackVerification = {
+            verdict: 'unreachable' as const,
+            checkedAt: new Date().toISOString(),
+            finalUrl: target.url,
+            summary:
+              err instanceof Error
+                ? err.message
+                : 'Proof link could not be reached during Smart Proof Scan.',
+            aiVerified: false,
+          };
+          outcomes.push({
+            target,
+            verification: fallbackVerification,
+            broken: true,
+            reason: describeBrokenProofReason(fallbackVerification),
+          });
+        }
+      }
+
+      const completedAt = new Date().toISOString();
+      const preview = applySmartProofScanResults(targetWs, outcomes, completedAt);
+      const runSummary: SmartProofScanRunSummary = {
+        ranAt: completedAt,
+        trigger,
+        totalScanned: preview.totalScanned,
+        passedCount: preview.passedCount,
+        brokenCount: preview.brokenCount,
+        tasksCreatedCount: preview.tasksCreatedCount,
+        brokenItems: preview.brokenItems,
+      };
+
+      updateWorkspaceById(
+        targetWs.id,
+        (ws) => applySmartProofScanResults(ws, outcomes, completedAt).workspace,
+        preview.historySummary,
+        targetWs.activeRole === 'helper' ? 'helper_contribute' : 'owner_edit'
+      );
+
+      setSmartScannerConfigs((prev) => ({
+        ...prev,
+        [targetWs.id]: {
+          ...currentConfig,
+          lastRunAt: completedAt,
+          nextRunAt: computeNextScheduledScanAt(currentConfig.cadence, completedAt),
+          lastSummary: runSummary,
+        },
+      }));
+
+      if (preview.brokenCount > 0) {
+        notify.error(
+          `Smart Proof Scanner flagged ${preview.brokenCount} broken link${preview.brokenCount === 1 ? '' : 's'}`,
+          `Downgraded to Unverified and added high-impact Broken Proof task${preview.brokenCount === 1 ? '' : 's'} to Plan.`
+        );
+      } else if (trigger === 'manual') {
+        notify.success(
+          'Smart Proof Scan complete',
+          `All ${preview.passedCount} verified link${preview.passedCount === 1 ? '' : 's'} passed live and content validation.`
+        );
+      }
+    } finally {
+      smartScannerRunningRef.current = false;
+      setSmartScannerProgress({
+        running: false,
+        current: 0,
+        total: 0,
+        activeLabel: '',
+      });
+    }
+  }
+
+  function handleApplySingleProofOutcome(outcome: SmartProofScanItemOutcome) {
+    const nowIso = new Date().toISOString();
+    const preview = applySmartProofScanResults(activeWorkspace, [outcome], nowIso);
+    updateActiveWorkspace(
+      (ws) => applySmartProofScanResults(ws, [outcome], nowIso).workspace,
+      preview.historySummary,
+      activeWorkspace.activeRole === 'helper' ? 'helper_contribute' : 'owner_edit'
+    );
+    if (preview.brokenCount > 0) {
+      setSmartScannerConfigs((prev) => {
+        const cur = prev[activeWorkspace.id] ?? activeSmartScannerConfig;
+        return {
+          ...prev,
+          [activeWorkspace.id]: {
+            ...cur,
+            lastRunAt: nowIso,
+            lastSummary: {
+              ranAt: nowIso,
+              trigger: 'manual',
+              totalScanned: 1,
+              passedCount: 0,
+              brokenCount: 1,
+              tasksCreatedCount: preview.tasksCreatedCount,
+              brokenItems: preview.brokenItems,
+            },
+          },
+        };
+      });
+      notify.error(
+        `Broken Proof detected: ${outcome.target.itemTitle}`,
+        'Downgraded to Unverified and added a high-impact Broken Proof task to Plan.'
+      );
+    }
+  }
+
+  // Periodic background scheduler for Smart Proof Scanner (ticks every 30 seconds)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (smartScannerRunningRef.current) return;
+      if (isPeriodicScanDue(activeSmartScannerConfigRef.current, Date.now())) {
+        void handleRunSmartProofScan('scheduled');
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   async function handleSignInGoogle() {
     setAuthError(null);
     setAuthBusy(true);
@@ -793,8 +1029,9 @@ export default function App() {
     }
   }
 
-  async function handleSyncLocalWorkspaceToCloud() {
-    if (!user || activeWorkspace.cloudSynced) return;
+  async function handleSyncLocalWorkspaceToCloud(): Promise<string | undefined> {
+    if (!user) return undefined;
+    if (activeWorkspace.cloudSynced) return activeWorkspace.id;
     const cloudId = activeWorkspace.isSample
       ? `ws-rumah-${user.uid.slice(0, 6)}-${Date.now().toString(36)}`
       : activeWorkspace.id;
@@ -812,6 +1049,7 @@ export default function App() {
     const savedId = await saveWorkspaceToCloud(user, toSave, 'create');
     setActiveId(savedId);
     setCloudSyncNotice(`Saved "${toSave.name}" privately to your BrandJoist cloud account.`);
+    return savedId;
   }
 
   async function handleCreateNewWorkspace(ws: BrandWorkspace) {
@@ -832,7 +1070,19 @@ export default function App() {
       setActiveId(ws.id);
     }
     setShowNewBrand(false);
-    setActiveTab('map');
+    const itemValues = Object.values(ws.items);
+    if (itemValues.length > 0) {
+      setActiveTab('heart');
+      const verified = itemValues.filter((i) => i.factTag === 'verified').length;
+      const drafts = itemValues.length - verified;
+      notify.success(
+        `Created ${ws.name} Brand Heart`,
+        `Pre-filled ${itemValues.length} Seed parts (${verified} verified proof, ${drafts} drafts to review).`
+      );
+    } else {
+      setActiveTab('map');
+      notify.success(`Created ${ws.name} Brand Heart`, 'Ready for your first Seed missions.');
+    }
   }
 
   async function handleImportWorkspace(ws: BrandWorkspace) {
@@ -978,6 +1228,12 @@ export default function App() {
   }
 
   function handleSaveItem(itemId: string, record: BrandItemRecord, summary: string) {
+    const brokenStepId = buildBrokenProofStepId('seed', itemId);
+    const resolvedWithHealthyProof =
+      record.factTag === 'verified' &&
+      isValidProof(record.proof) &&
+      !isBrokenProofVerification(record.proof?.verification);
+
     updateActiveWorkspace(
       (ws) => ({
         ...ws,
@@ -985,9 +1241,51 @@ export default function App() {
           ...ws.items,
           [itemId]: record,
         },
+        customPlanSteps: resolvedWithHealthyProof
+          ? ws.customPlanSteps.map((s) =>
+              s.id === brokenStepId && s.status !== 'done' ? { ...s, status: 'done' as const } : s
+            )
+          : ws.customPlanSteps,
       }),
       summary
     );
+  }
+
+  function handleUpdateProofMetadata(
+    floor: FloorId,
+    itemId: string,
+    patch: Partial<ProofAttachment>,
+    summary: string
+  ) {
+    updateActiveWorkspace((ws) => {
+      const floorKey =
+        floor === 'seed'
+          ? 'items'
+          : floor === 'sprout'
+            ? 'sproutItems'
+            : floor === 'star'
+              ? 'starItems'
+              : 'superbrandItems';
+      const bucket = (ws[floorKey] ?? {}) as Record<string, BrandItemRecord>;
+      const existing = bucket[itemId];
+      if (!existing?.proof) return ws;
+      const nextRecord: BrandItemRecord = {
+        ...existing,
+        proof: {
+          ...existing.proof,
+          ...patch,
+        },
+        updatedBy: ws.activeRole,
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ...ws,
+        [floorKey]: {
+          ...bucket,
+          [itemId]: nextRecord,
+        },
+      };
+    }, summary);
   }
 
   function handleToggleNotForUs(itemId: string) {
@@ -1096,7 +1394,9 @@ export default function App() {
           ...nextOverrides[step.linkedItemId],
           status,
         };
-      } else {
+      }
+
+      if (ws.customPlanSteps.some((c) => c.id === step.id)) {
         nextCustom = ws.customPlanSteps.map((c) =>
           c.id === step.id ? { ...c, status } : c
         );
@@ -1114,6 +1414,15 @@ export default function App() {
   function handleToggleStepBlocked(step: RankedPlanStep) {
     const nextStatus: PlanStepStatus = step.isBlocked ? 'open' : 'blocked';
     updateActiveWorkspace((ws) => {
+      const isCustom = ws.customPlanSteps.some((c) => c.id === step.id);
+      if (isCustom) {
+        return {
+          ...ws,
+          customPlanSteps: ws.customPlanSteps.map((c) =>
+            c.id === step.id ? { ...c, status: nextStatus } : c
+          ),
+        };
+      }
       if (step.linkedItemId) {
         return {
           ...ws,
@@ -1130,12 +1439,7 @@ export default function App() {
           },
         };
       }
-      return {
-        ...ws,
-        customPlanSteps: ws.customPlanSteps.map((c) =>
-          c.id === step.id ? { ...c, status: nextStatus } : c
-        ),
-      };
+      return ws;
     });
   }
 
@@ -2391,196 +2695,120 @@ export default function App() {
     );
   }
 
-  const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeTab)?.label ?? 'Brand Map';
+  const activeNavMeta = getNavItemMeta(activeTab);
   const canToggleLocalRole = !activeWorkspace.cloudSynced;
+
+  const commandEntries = useMemo(
+    () =>
+      buildCommandEntries({
+        workspaces,
+        activeWorkspace,
+        activeTab,
+        recentTabs,
+        sidebarCollapsed,
+        sidebarFocusMode,
+        canToggleLocalRole,
+      }),
+    [
+      workspaces,
+      activeWorkspace,
+      activeTab,
+      recentTabs,
+      sidebarCollapsed,
+      sidebarFocusMode,
+      canToggleLocalRole,
+    ]
+  );
+
+  function handleSelectTab(nextTab: TabId) {
+    if (nextTab !== 'outside') {
+      setOutsideInitialSubTab(undefined);
+    }
+    setActiveTab(nextTab);
+  }
+
+  function handleToggleFocusMode() {
+    setSidebarFocusMode((prev) => {
+      const next: SidebarFocusMode = prev === 'focused' ? 'all' : 'focused';
+      if (next === 'all') {
+        setExpandedSections((secs) => ({
+          ...secs,
+          core: true,
+          build: true,
+        }));
+      }
+      return next;
+    });
+  }
+
+  function handleExecuteCommand(action: CommandActionKind) {
+    switch (action.type) {
+      case 'navigate':
+        handleSelectTab(action.tabId);
+        break;
+      case 'switch_workspace':
+        setActiveId(action.workspaceId);
+        handleSelectTab('map');
+        break;
+      case 'open_connector':
+        setOutsideInitialSubTab('connectors');
+        setActiveTab('outside');
+        break;
+      case 'new_brand':
+        setShowNewBrand(true);
+        break;
+      case 'toggle_sidebar':
+        setSidebarCollapsed((prev) => !prev);
+        break;
+      case 'toggle_focus_mode':
+        handleToggleFocusMode();
+        break;
+      case 'switch_role':
+        updateActiveWorkspace((ws) => ({ ...ws, activeRole: action.role }));
+        break;
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F5FA] text-[#26254A] flex">
-      {/* Desktop Left Workspace Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-[252px] lg:shrink-0 bg-white border-r border-[#D9D9E7] no-print">
-        <div className="px-5 py-5 border-b border-[#ECECF5]">
-          <BrandJoistLogo size="md" />
-        </div>
-
-        {/* Active Brand Workspace Selector */}
-        <div className="px-4 py-4 border-b border-[#ECECF5] space-y-2.5">
-          <label htmlFor="workspace-select" className="block text-xs font-semibold text-[#55547A]">
-            Active Brand Heart
-          </label>
-          <select
-            id="workspace-select"
-            value={activeWorkspace.id}
-            onChange={(e) => {
-              setActiveId(e.target.value);
-              setActiveTab('map');
-            }}
-            className="w-full rounded-lg border border-[#D9D9E7] bg-[#F5F5FA] px-3 py-2 text-sm font-semibold text-[#17163F] focus:outline-none focus:ring-2 focus:ring-[#1B1464]"
-          >
-            {workspaces.map((ws) => (
-              <option key={ws.id} value={ws.id}>
-                {ws.name} {ws.cloudSynced ? '(Cloud)' : '(Local)'}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex items-center justify-between text-xs text-[#55547A] pt-1">
-            <span>{canToggleLocalRole ? 'Acting as' : 'Role'}</span>
-            {canToggleLocalRole ? (
-              <div className="inline-flex items-center gap-1 p-0.5 bg-[#F5F5FA] border border-[#D9D9E7] rounded-md">
-                {(['owner', 'helper'] as const).map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => updateActiveWorkspace((ws) => ({ ...ws, activeRole: role }))}
-                    className={`px-2 py-0.5 text-[11px] font-semibold rounded ${
-                      activeWorkspace.activeRole === role
-                        ? 'bg-[#1B1464] text-white'
-                        : 'text-[#55547A] hover:text-[#17163F]'
-                    }`}
-                  >
-                    {role === 'owner' ? 'Owner' : 'Helper'}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="font-semibold text-[#17163F]">
-                {activeWorkspace.activeRole === 'owner' ? 'Owner (Cloud)' : 'Invited Helper'}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Grouped BrandJoist Navigation */}
-        <nav aria-label="Primary navigation" className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.title} className="space-y-1">
-              <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#7A799B]">
-                {section.title}
-              </p>
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap ${
-                      active
-                        ? 'bg-[#1B1464] text-white'
-                        : 'text-[#26254A] hover:bg-[#F5F5FA] hover:text-[#17163F]'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${active ? 'text-[#FBB03B]' : 'text-[#55547A]'}`}
-                      aria-hidden="true"
-                    />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="p-4 border-t border-[#ECECF5] text-xs text-[#55547A] space-y-2">
-          {user ? (
-            <div className="space-y-0.5">
-              <p className="font-semibold text-[#17163F] truncate flex items-center gap-1.5">
-                <Cloud className="w-3.5 h-3.5 text-[#0071BC] shrink-0" aria-hidden="true" />
-                {user.displayName || user.email}
-              </p>
-              <p className="truncate text-[11px]">{user.email}</p>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleSignInGoogle}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D9D9E7] text-[#17163F] hover:bg-[#F5F5FA]"
-            >
-              <LogIn className="w-3.5 h-3.5 text-[#0071BC]" aria-hidden="true" />
-              Sign in with Google
-            </button>
-          )}
-          <p className="text-[11px] text-[#55547A]">Money opens tools. Merit opens floors.</p>
-        </div>
-      </aside>
-
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex bg-[#17163F]/50 no-print">
-          <div className="w-72 bg-white h-full flex flex-col border-r border-[#D9D9E7]">
-            <div className="px-5 py-4 border-b border-[#ECECF5] flex items-center justify-between">
-              <BrandJoistLogo size="sm" />
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-[#55547A]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="p-4 border-b border-[#ECECF5]">
-              <label htmlFor="mobile-ws-select" className="block text-xs font-semibold text-[#55547A] mb-1">
-                Active Brand Heart
-              </label>
-              <select
-                id="mobile-ws-select"
-                value={activeWorkspace.id}
-                onChange={(e) => {
-                  setActiveId(e.target.value);
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full rounded-lg border border-[#D9D9E7] bg-[#F5F5FA] px-3 py-2 text-sm font-semibold text-[#17163F]"
-              >
-                {workspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <nav aria-label="Mobile navigation" className="flex-1 p-3 space-y-4 overflow-y-auto">
-              {NAV_SECTIONS.map((section) => (
-                <div key={section.title} className="space-y-1">
-                  <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#7A799B]">
-                    {section.title}
-                  </p>
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(item.id);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold ${
-                          active ? 'bg-[#1B1464] text-white' : 'text-[#26254A] hover:bg-[#F5F5FA]'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </nav>
-          </div>
-        </div>
-      )}
+      <WorkspaceSidebar
+        workspaces={workspaces}
+        activeWorkspace={activeWorkspace}
+        activeTab={activeTab}
+        user={user}
+        authBusy={authBusy}
+        canToggleLocalRole={canToggleLocalRole}
+        collapsed={sidebarCollapsed}
+        focusMode={sidebarFocusMode}
+        expandedSections={expandedSections}
+        mobileOpen={mobileMenuOpen}
+        onToggleSection={(sectionId) =>
+          setExpandedSections((prev) => ({
+            ...prev,
+            [sectionId]: !prev[sectionId],
+          }))
+        }
+        onToggleFocusMode={handleToggleFocusMode}
+        onSelectTab={handleSelectTab}
+        onSelectWorkspace={(id) => {
+          setActiveId(id);
+          handleSelectTab('map');
+        }}
+        onChangeLocalRole={(role) =>
+          updateActiveWorkspace((ws) => ({ ...ws, activeRole: role }))
+        }
+        onSignInGoogle={() => {
+          void handleSignInGoogle();
+        }}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
       {/* Main Content Viewport */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Clean Single-Row Top Bar */}
-        <header className="bg-white border-b border-[#D9D9E7] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#D9D9E7] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 no-print">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
@@ -2589,22 +2817,59 @@ export default function App() {
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2 text-sm truncate">
+            <button
+              type="button"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar (⌘B)' : 'Collapse sidebar (⌘B)'}
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              className="hidden lg:inline-flex p-2 -ml-2 rounded-lg text-[#55547A] hover:text-[#17163F] hover:bg-[#F5F5FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B1464] transition-colors shrink-0"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+            <span
+              aria-hidden="true"
+              className="hidden lg:inline-block h-4 w-px bg-[#D9D9E7] shrink-0"
+            />
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0 truncate">
               <span className="font-display font-bold text-[#17163F] truncate">
                 {activeWorkspace.name}
               </span>
-              <span aria-hidden="true" className="text-[#9E9DB8]">
+              <span aria-hidden="true" className="hidden md:inline text-[#9E9DB8] shrink-0">
                 /
               </span>
-              <span className="font-medium text-[#55547A] truncate">{activeNavLabel}</span>
-            </div>
+              <span className="hidden md:inline text-[#7A799B] whitespace-nowrap shrink-0">
+                {activeNavMeta.sectionTitle}
+              </span>
+              <span aria-hidden="true" className="text-[#9E9DB8] shrink-0">
+                /
+              </span>
+              <span className="font-semibold text-[#26254A] truncate">
+                {activeNavMeta.label}
+              </span>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-[#D9D9E7] bg-[#F5F5FA] text-[#55547A] hover:text-[#17163F] hover:border-[#B9B8D1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B1464] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Jump to...</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#55547A] bg-white border border-[#D9D9E7] rounded leading-none">
+                ⌘K
+              </kbd>
+            </button>
             <button
               type="button"
               onClick={() => setShowNewBrand(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[#1B1464] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               New Brand
@@ -2639,6 +2904,7 @@ export default function App() {
               onToggleNotForUs={handleToggleNotForUs}
               onSaveItem={handleSaveItem}
               onOpenBrandHeart={() => setActiveTab('heart')}
+              onOpenTab={handleSelectTab}
               onSelectSampleRound={activeWorkspace.isSample ? handleSelectSampleRound : undefined}
               onPromoteFloor={handlePromoteFloor}
             />
@@ -2692,7 +2958,18 @@ export default function App() {
           {activeTab === 'heart' && (
             <BrandHeartView
               workspace={activeWorkspace}
+              score={score}
               onJumpToMission={handleJumpToMission}
+              onSaveItem={handleSaveItem}
+              onUpdateProof={handleUpdateProofMetadata}
+              onSignInGoogle={handleSignInGoogle}
+              onSyncWorkspaceToCloud={handleSyncLocalWorkspaceToCloud}
+              smartScannerSchedule={activeSmartScannerConfig}
+              smartScannerProgress={smartScannerProgress}
+              onRunSmartProofScan={() => void handleRunSmartProofScan('manual')}
+              onChangeSmartScanCadence={handleChangeSmartScanCadence}
+              onApplySmartProofOutcome={handleApplySingleProofOutcome}
+              onOpenPlan={() => setActiveTab('plan')}
               onOpenBrandAnalyzer={() => {
                 setCraftInitialTab('analyzer');
                 setActiveTab('craft');
@@ -2790,6 +3067,7 @@ export default function App() {
             <OutsideProofView
               workspace={activeWorkspace}
               score={score}
+              initialSubTab={outsideInitialSubTab}
               isOwner={
                 activeWorkspace.cloudSynced
                   ? Boolean(user && activeWorkspace.ownerUid === user.uid)
@@ -2852,6 +3130,7 @@ export default function App() {
               onApplyBrandName={handleApplyBrandName}
               onUpdateBrandAnalyzer={handleUpdateBrandAnalyzer}
               onSendAnalyzerFixToPlan={handleAddCustomStep}
+              onSaveItem={handleSaveItem}
             />
           )}
 
@@ -2996,6 +3275,15 @@ export default function App() {
           }}
         />
       )}
+
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        entries={commandEntries}
+        onClose={() => setCommandPaletteOpen(false)}
+        onExecute={handleExecuteCommand}
+      />
+
+      <AppToaster />
     </div>
   );
 }

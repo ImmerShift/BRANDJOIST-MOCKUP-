@@ -39,7 +39,12 @@ import type {
 import { BrandMap3DView } from './BrandMap3DView';
 import { BrandMapD3Canvas, type FocusNodeRequest } from './BrandMapD3Canvas';
 import { BrandMapQuickEditModal } from './BrandMapQuickEditModal';
+import { BrandMapScoreHistoryD3 } from './BrandMapScoreHistoryD3';
+import { NextMovesPanel } from './NextMovesPanel';
 import { PartStateLabel } from './FactTagLabel';
+import { MetricStrip, SegmentedControl } from './ui/Primitives';
+import { AnimatedNumber } from './ui/MotionPrimitives';
+import type { TabId } from '../domain/navigation';
 
 interface BrandMapViewProps {
   workspace: BrandWorkspace;
@@ -48,6 +53,7 @@ interface BrandMapViewProps {
   onToggleNotForUs: (itemId: string) => void;
   onSaveItem?: (itemId: string, record: BrandItemRecord, summary: string) => void;
   onOpenBrandHeart?: () => void;
+  onOpenTab?: (tabId: TabId) => void;
   onSelectSampleRound?: (round: 0 | 1 | 2) => void;
   onPromoteFloor?: () => void;
 }
@@ -59,6 +65,7 @@ export function BrandMapView({
   onToggleNotForUs,
   onSaveItem,
   onOpenBrandHeart,
+  onOpenTab,
   onSelectSampleRound,
   onPromoteFloor,
 }: BrandMapViewProps) {
@@ -201,78 +208,74 @@ export function BrandMapView({
 
   return (
     <div className="space-y-6">
-      {/* Top Metric Summary Strip — Clean Unboxed Single-Elevation Row */}
+      {/* Top Metric Summary Strip — Unified Unboxed Single-Elevation Row */}
       <section
         aria-label="Brand score overview"
         className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 flex-1">
-            <div>
-              <p className="text-xs font-semibold text-[#55547A]">IBE Score</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span
-                  data-testid="ibe-score-value"
-                  className="font-display text-3xl font-extrabold text-[#1B1464] tabular-nums"
-                >
-                  {score.ibeScore.toFixed(1)}
-                </span>
-                <span className="text-xs text-[#55547A] tabular-nums">/ 100</span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#55547A]">{score.liveRangeLabel}</p>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-[#55547A]">Truth Index</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span
-                  data-testid="truth-index-value"
-                  className="font-display text-3xl font-extrabold text-[#167A4D] tabular-nums"
-                >
-                  {score.truthIndex.toFixed(1)}%
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#55547A]">
-                {score.isEarlyEstimate
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
+          <MetricStrip
+            variant="bento"
+            columns={4}
+            size="lg"
+            className="flex-1"
+            items={[
+              {
+                id: 'ibe-score',
+                label: 'IBE Score',
+                value: <AnimatedNumber value={score.ibeScore} decimals={1} />,
+                suffix: '/ 100',
+                sublabel: score.liveRangeLabel,
+                tone: 'navy',
+                progressPct: score.ibeScore,
+                valueTestId: 'ibe-score-value',
+              },
+              {
+                id: 'truth-index',
+                label: 'Truth Index',
+                value: <AnimatedNumber value={score.truthIndex} decimals={1} suffix="%" />,
+                sublabel: score.isEarlyEstimate
                   ? `Early estimate (${score.totalPresentFacts}/20 facts)`
-                  : `${score.totalVerifiedFacts} proven of ${score.totalPresentFacts} facts`}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-[#55547A]">Earned Floor</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span
-                  data-testid="earned-floor-value"
-                  className="font-display text-2xl font-bold text-[#17163F]"
-                >
-                  {FLOOR_LABELS[score.earnedFloor]}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#55547A]">
-                {score.eligibleForNextFloor
+                  : `${score.totalVerifiedFacts} proven of ${score.totalPresentFacts} facts`,
+                tone: 'success',
+                progressPct: score.truthIndex,
+                valueTestId: 'truth-index-value',
+              },
+              {
+                id: 'earned-floor',
+                label: 'Earned Floor',
+                value: FLOOR_LABELS[score.earnedFloor],
+                sublabel: score.eligibleForNextFloor
                   ? `Ready to unlock ${FLOOR_LABELS[score.eligibleForNextFloor]}`
-                  : 'Earned by merit, never drops'}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-[#55547A]">Seed Parts (85 total)</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-display text-2xl font-bold text-[#17163F] tabular-nums">
-                  {stateCounts.proven + stateCounts.claimed}
-                </span>
-                <span className="text-xs text-[#55547A] tabular-nums">
-                  / {85 - stateCounts.not_for_us} active
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#55547A] tabular-nums">
-                {stateCounts.proven} proven · {stateCounts.claimed} claimed
-                {stateCounts.expired > 0 ? ` · ${stateCounts.expired} expired` : ''} ·{' '}
-                {stateCounts.missing} missing
-              </p>
-            </div>
-          </div>
+                  : 'Earned by merit, never drops',
+                tone: 'ink',
+                progressPct:
+                  score.earnedFloor === 'superbrand'
+                    ? 100
+                    : score.earnedFloor === 'star'
+                      ? 75
+                      : score.earnedFloor === 'sprout'
+                        ? 50
+                        : 25,
+                valueTestId: 'earned-floor-value',
+              },
+              {
+                id: 'seed-parts',
+                label: 'Seed Parts (85 total)',
+                value: <AnimatedNumber value={stateCounts.proven + stateCounts.claimed} />,
+                suffix: `/ ${85 - stateCounts.not_for_us} active`,
+                sublabel: `${stateCounts.proven} proven · ${stateCounts.claimed} claimed${
+                  stateCounts.expired > 0 ? ` · ${stateCounts.expired} expired` : ''
+                } · ${stateCounts.missing} missing`,
+                tone: 'info',
+                progressPct:
+                  85 - stateCounts.not_for_us > 0
+                    ? ((stateCounts.proven + stateCounts.claimed) / (85 - stateCounts.not_for_us)) *
+                      100
+                    : 0,
+              },
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             {score.eligibleForNextFloor && onPromoteFloor && (
@@ -286,34 +289,33 @@ export function BrandMapView({
             )}
 
             {workspace.isSample && onSelectSampleRound && (
-              <div
-                role="group"
-                aria-label="Rumah Made SRS progression replay"
-                className="inline-flex items-center gap-1 p-1 bg-[#F5F5FA] border border-[#D9D9E7] rounded-lg"
-              >
-                {([0, 1, 2] as const).map((r) => {
-                  const labels = ['Start', 'Round 1', 'Round 2'];
-                  const active = (workspace.sampleRound ?? 0) === r;
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => onSelectSampleRound(r)}
-                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-[#1B1464] text-white'
-                          : 'text-[#55547A] hover:text-[#17163F]'
-                      }`}
-                    >
-                      {labels[r]}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                ariaLabel="Rumah Made sample progression replay"
+                roleMode="group"
+                activeId={String(workspace.sampleRound ?? 0) as '0' | '1' | '2'}
+                onChange={(val) => onSelectSampleRound(Number(val) as 0 | 1 | 2)}
+                options={[
+                  { id: '0', label: 'Start' },
+                  { id: '1', label: 'Round 1' },
+                  { id: '2', label: 'Round 2' },
+                ]}
+              />
             )}
           </div>
         </div>
       </section>
+
+      {/* Focused Core Loop: Your Next 3 Moves */}
+      <NextMovesPanel
+        workspace={workspace}
+        score={score}
+        onJumpToMission={onJumpToMission}
+        onOpenTab={onOpenTab}
+        onPromoteFloor={onPromoteFloor}
+      />
+
+      {/* 6-Month Historical IBE Score & Truth Index Progression (D3) */}
+      <BrandMapScoreHistoryD3 workspace={workspace} score={score} />
 
       {/* Main Split: Radial Brand Map (Desktop) + Pillar/Part Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

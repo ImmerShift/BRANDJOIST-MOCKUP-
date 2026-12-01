@@ -47,6 +47,28 @@ export interface PillarDefinition {
   seedChecklistCount: number;
 }
 
+export type ProofCheckVerdict =
+  | 'verified_match'
+  | 'live_unchecked'
+  | 'weak_match'
+  | 'unreachable'
+  | 'mismatch';
+
+export interface ProofVerification {
+  verdict: ProofCheckVerdict;
+  checkedAt: string; // ISO date
+  httpStatus?: number;
+  finalUrl?: string;
+  contentType?: string;
+  pageTitle?: string;
+  summary: string;
+  evidenceExcerpt?: string;
+  aiVerified?: boolean;
+  sha256Verified?: boolean;
+}
+
+export type ProofStorageProvider = 'firebase_storage' | 'firestore_chunks' | 'local_indexeddb';
+
 export interface ProofAttachment {
   type: 'file' | 'link';
   label: string;
@@ -54,11 +76,17 @@ export interface ProofAttachment {
   addedBy: WorkspaceRole;
   addedAt: string; // ISO date
   expiresAt?: string; // ISO date, optional shelf life
-  fileId?: string; // IndexedDB Proof Vault key for locally stored binary files
+  fileId?: string; // Proof Vault key (IndexedDB cache + Firebase Storage / cloud fallback)
   originalFileName?: string;
   mimeType?: string;
   sizeBytes?: number;
   sha256?: string; // Hex SHA-256 digest of uploaded file bytes
+  storageMode?: 'local_only' | 'cloud_synced';
+  storageProvider?: ProofStorageProvider;
+  storagePath?: string; // Firebase Storage object path: workspaces/{wsId}/proofFiles/{fileId}/{fileName}
+  downloadUrl?: string; // HTTPS Firebase Storage download URL
+  cloudSyncedAt?: string; // ISO date when synced to Firebase Storage / Cloud Vault
+  verification?: ProofVerification;
 }
 
 export interface SeedItemTemplate {

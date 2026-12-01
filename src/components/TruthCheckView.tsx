@@ -6,6 +6,7 @@ import { buildFourMirrorsSummary, evaluateJoistRules } from '../domain/stage3';
 import type { BrandScoreSummary, BrandWorkspace, PillarId } from '../domain/types';
 import { FactTagLabel } from './FactTagLabel';
 import { TruthIndexChart } from './TruthIndexChart';
+import { Button, StatusIndicator } from './ui/Primitives';
 
 interface TruthCheckViewProps {
   workspace: BrandWorkspace;
@@ -68,51 +69,62 @@ export function TruthCheckView({ workspace, score, onJumpToMission }: TruthCheck
         onAddProof={() => onJumpToMission('core_story')}
       />
 
-      {/* Stage 3: Four Mirrors Summary (SRS Ch. 20) */}
-      <section className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6 space-y-4">
-        <div>
+      {/* Four Mirrors Summary — Flattened Unboxed Grid */}
+      <section className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6 space-y-5">
+        <div className="space-y-1">
           <p className="text-xs font-semibold text-[#0071BC]">
-            Four Mirrors · Owner · Staff · Customers · Data (SRS Ch. 20)
+            Four Mirrors · Owner · Staff · Customers · Data
           </p>
-          <h2 className="font-display text-xl font-bold text-[#17163F] mt-0.5">
+          <h2 className="font-display text-xl font-bold tracking-tight text-[#17163F]">
             A healthy brand agrees across all four mirrors
           </h2>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {fourMirrors.map((m) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-y-5 sm:gap-y-6 lg:gap-y-0 lg:divide-x divide-[#ECECF5] pt-4 border-t border-[#ECECF5]">
+          {fourMirrors.map((m, idx) => (
             <div
               key={m.id}
-              className="p-4 rounded-lg bg-[#FAFAFD] border border-[#ECECF5] space-y-1.5"
+              className={`space-y-1.5 ${
+                idx === 0
+                  ? 'lg:pr-5'
+                  : idx === fourMirrors.length - 1
+                    ? 'lg:pl-5'
+                    : 'lg:px-5'
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold text-[#17163F]">{m.title}</p>
-                <span
-                  className={`text-[11px] font-semibold ${
+                <StatusIndicator
+                  tone={
                     m.status === 'aligned'
-                      ? 'text-[#167A4D]'
+                      ? 'success'
                       : m.status === 'gap'
-                        ? 'text-[#8A5A00]'
-                        : 'text-[#55547A]'
-                  }`}
-                >
-                  {m.status === 'aligned' ? 'Aligned' : m.status === 'gap' ? 'Gap spotted' : 'Waiting'}
-                </span>
+                        ? 'warning'
+                        : 'neutral'
+                  }
+                  label={
+                    m.status === 'aligned'
+                      ? 'Aligned'
+                      : m.status === 'gap'
+                        ? 'Gap spotted'
+                        : 'Waiting'
+                  }
+                />
               </div>
-              <p className="text-[11px] text-[#0071BC] font-medium">{m.sourceLabel}</p>
-              <p className="text-sm font-semibold text-[#1B1464]">{m.headline}</p>
+              <p className="text-[11px] text-[#7A799B] font-medium">{m.sourceLabel}</p>
+              <p className="font-display text-base font-bold text-[#1B1464] pt-0.5">{m.headline}</p>
               <p className="text-xs text-[#55547A] leading-relaxed">{m.detail}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Stage 3: Cross-Pillar Joist Rules (SRS Appendix C) */}
+      {/* Cross-Pillar Joist Rules */}
       <section className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-[#0071BC] inline-flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Cross-Pillar Joist Rules (Appendix C)
+              Cross-Pillar Joist Rules
             </p>
             <h2 className="font-display text-lg font-bold text-[#17163F] mt-0.5">
               Where two pillars contradict each other ({joistFindings.length})
@@ -144,13 +156,14 @@ export function TruthCheckView({ workspace, score, onJumpToMission }: TruthCheck
                   <p className="text-xs text-[#26254A]">{jf.plainMessage}</p>
                   <p className="text-xs text-[#55547A]">Next move: {jf.recommendedMove}</p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => onJumpToMission(jf.targetPillarId)}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-[#D9D9E7] text-[#1B1464] hover:bg-[#1B1464] hover:text-white whitespace-nowrap shrink-0 self-start sm:self-center"
+                  className="self-start sm:self-center"
                 >
                   Open Pillar
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

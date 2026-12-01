@@ -28,12 +28,13 @@ import type {
   PublicMentionEntry,
 } from './types.ts';
 
-export const AUTH_TYPE_LABELS: Record<ConnectorAuthType, string> = {
-  none: 'Public Feed (No Auth)',
-  bearer_token: 'Bearer Token',
-  api_key_header: 'API Key Header',
-  basic_auth: 'Basic Auth',
-};
+import {
+  AUTH_TYPE_PLAIN_LABELS,
+  formatSyncCompleteLog,
+  formatSyncStartLog,
+} from './plainCopy.ts';
+
+export const AUTH_TYPE_LABELS: Record<ConnectorAuthType, string> = AUTH_TYPE_PLAIN_LABELS;
 
 export function maskAuthSecret(secret: string): string {
   const trimmed = String(secret ?? '').trim();
@@ -60,7 +61,7 @@ export const CONNECTOR_SOURCE_CATALOG: ConnectorSourceMeta[] = [
     id: 'rss_news',
     label: 'RSS & News Feeds',
     shortLabel: 'RSS / News',
-    description: 'Ingest press mentions, travel journals, blogs, and Google News RSS/Atom feeds.',
+    description: 'Pull press mentions, travel blogs, and Google News RSS links automatically.',
     defaultStreamName: 'rss_articles',
     defaultDestination: 'dual_cite_and_proof',
     defaultPillarId: 'core_story',
@@ -72,7 +73,7 @@ export const CONNECTOR_SOURCE_CATALOG: ConnectorSourceMeta[] = [
     id: 'reviews_feed',
     label: 'Customer Reviews Feed',
     shortLabel: 'Reviews',
-    description: 'Sync Google Maps, TripAdvisor, Booking, or Trustpilot review exports into Outside Proof & Brand Cite.',
+    description: 'Bring Google Maps, TripAdvisor, or Trustpilot reviews into Outside Proof.',
     defaultStreamName: 'customer_reviews',
     defaultDestination: 'outside_proof_mentions',
     defaultPillarId: 'product_experience',
@@ -82,9 +83,9 @@ export const CONNECTOR_SOURCE_CATALOG: ConnectorSourceMeta[] = [
   },
   {
     id: 'webhook_ingest',
-    label: 'Inbound Webhook Pipeline',
+    label: 'Incoming Alert Webhook',
     shortLabel: 'Webhook',
-    description: 'Receive real-time brand alerts, mentions, or review events pushed from Zapier, Make, n8n, or Slack.',
+    description: 'Receive live mentions pushed from Zapier, Make, n8n, or Slack.',
     defaultStreamName: 'webhook_events',
     defaultDestination: 'brand_cite_mentions',
     defaultPillarId: 'brand_activation',
@@ -96,7 +97,7 @@ export const CONNECTOR_SOURCE_CATALOG: ConnectorSourceMeta[] = [
     id: 'csv_json_feed',
     label: 'CSV / JSON Proof Feed',
     shortLabel: 'CSV / JSON',
-    description: 'Map structured CSV spreadsheets or public JSON endpoints directly into Brand Cite & Pillar proof.',
+    description: 'Turn spreadsheet exports or public JSON links into Brand Cite and Pillar proof.',
     defaultStreamName: 'structured_records',
     defaultDestination: 'dual_cite_and_proof',
     defaultPillarId: 'market_plan',
@@ -108,7 +109,7 @@ export const CONNECTOR_SOURCE_CATALOG: ConnectorSourceMeta[] = [
     id: 'social_web_metrics',
     label: 'Social & Web Metrics',
     shortLabel: 'Social / Web',
-    description: 'Pull public social engagement, search visibility, or analytics milestone snapshots into Pillar proof.',
+    description: 'Save public social, search, or website milestones as Pillar proof.',
     defaultStreamName: 'social_web_metrics',
     defaultDestination: 'pillar_proof_records',
     defaultPillarId: 'technology',
@@ -695,8 +696,8 @@ export function createDefaultDataConnectorsState(
       recordsSkippedDedup: 0,
       recordsRejected: 0,
       logs: [
-        { level: 'info', message: 'Verified Bearer webhook token and accepted 2 JSON events.' },
-        { level: 'info', message: 'Mapped stream webhook_events -> Brand Cite Mentions (2 inserted, 0 skipped).' },
+        { level: 'info', message: 'Verified webhook access token and received 2 alerts.' },
+        { level: 'info', message: 'Saved 2 Brand Cite mentions (0 duplicates skipped).' },
       ],
     },
     {
@@ -717,8 +718,8 @@ export function createDefaultDataConnectorsState(
       recordsSkippedDedup: 2,
       recordsRejected: 0,
       logs: [
-        { level: 'info', message: 'Read 5 records from stream customer_reviews (cursor: observed_at).' },
-        { level: 'info', message: 'Deduplicated 2 already-logged reviews; inserted 3 new Outside Proof mentions.' },
+        { level: 'info', message: 'Checked "customer_reviews" (new items only) — read 5 items.' },
+        { level: 'info', message: 'Saved 3 Outside Proof reviews (2 duplicates skipped).' },
       ],
     },
     {
@@ -739,8 +740,8 @@ export function createDefaultDataConnectorsState(
       recordsSkippedDedup: 1,
       recordsRejected: 0,
       logs: [
-        { level: 'info', message: 'Parsed RSS feed (3 articles); skipped 1 duplicate by URL primary key.' },
-        { level: 'info', message: 'Routed 2 citations to Brand Cite and attached 1 verified proof link to Pillar 1 (p1-12).' },
+        { level: 'info', message: 'Read 3 articles from the RSS feed and skipped 1 duplicate.' },
+        { level: 'info', message: 'Saved 2 Brand Cite mentions and attached 1 proof link to Core Story.' },
       ],
     },
   ];
@@ -863,7 +864,7 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
 
   logs.push({
     level: 'info',
-    message: `Started ${connector.syncMode} sync on stream "${connector.streamName}" (${rawRecords.length} record${rawRecords.length === 1 ? '' : 's'} read).`,
+    message: formatSyncStartLog(connector.syncMode, connector.streamName, rawRecords.length),
   });
 
   const existingBrandCite: BrandCiteState = workspace.brandCite ?? {
@@ -920,7 +921,7 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
       recordsRejected += 1;
       logs.push({
         level: 'warn',
-        message: `Row #${idx + 1} skipped: mapped title ("${mapping.titleField}") and excerpt ("${mapping.excerptField}") were both empty.`,
+        message: `Skipped item #${idx + 1}: both the title and summary were empty.`,
       });
       continue;
     }
@@ -931,7 +932,7 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
       recordsRejected += 1;
       logs.push({
         level: 'warn',
-        message: `Row #${idx + 1} ("${safeTitle.slice(0, 40)}") rejected: unsafe or invalid URL protocol.`,
+        message: `Skipped item #${idx + 1} ("${safeTitle.slice(0, 40)}"): link must start with http:// or https://.`,
       });
       continue;
     }
@@ -1074,7 +1075,13 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
 
   logs.push({
     level: 'info',
-    message: `Completed sync: ${insertedBrandCiteCount} Brand Cite, ${newOutsideMentions.length} Outside Proof, ${recordsAttachedPillarProof} Pillar Proof attached (${recordsSkippedDedup} dedup skipped, ${recordsRejected} rejected).`,
+    message: formatSyncCompleteLog({
+      brandCite: insertedBrandCiteCount,
+      outsideProof: newOutsideMentions.length,
+      pillarProof: recordsAttachedPillarProof,
+      duplicatesSkipped: recordsSkippedDedup,
+      rejected: recordsRejected,
+    }),
   });
 
   const status: ConnectorSyncRun['status'] =
@@ -1097,7 +1104,7 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
   };
 
   const syncRun: ConnectorSyncRun = {
-    id: `run-${Date.now().toString(36)}`,
+    id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     connectorId: connector.id,
     connectorName: connector.name,
     sourceType: connector.sourceType,
@@ -1115,7 +1122,7 @@ export function executePipelineSync(input: ExecutePipelineSyncInput): ExecutePip
     recordsRejected,
     errorMessage:
       status === 'failed'
-        ? 'All records were rejected due to missing mapped fields or unsafe URLs.'
+        ? 'None of the items could be saved. Check your field mapping or links and try again.'
         : undefined,
     logs,
   };

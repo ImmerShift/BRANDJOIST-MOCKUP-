@@ -97,10 +97,16 @@ export function loadWorkspaces(): { workspaces: BrandWorkspace[]; activeId: stri
       if (Array.isArray(parsed) && parsed.length > 0) {
         const sampleDefaults = createRumahMadeWorkspace(0);
         const hydrated = parsed.map((w: BrandWorkspace) => {
+          const hasLegacySampleRechecks =
+            w.isSample &&
+            (!w.recheckSnapshots ||
+              !w.recheckSnapshots.some((s) => s.id === 'rc-baseline-jun'));
+
           if (
             w.isSample &&
             (!w.knownFor ||
               !w.recheckSnapshots ||
+              hasLegacySampleRechecks ||
               !w.rivals ||
               !w.outsideProof ||
               !w.gidJobs ||
@@ -118,13 +124,22 @@ export function loadWorkspaces(): { workspaces: BrandWorkspace[]; activeId: stri
             const missingSeedJobs = (sampleDefaults.gidJobs ?? []).filter(
               (j) => j.bookingId && !existingJobIds.has(j.id)
             );
+            const existingSnapIds = new Set((w.recheckSnapshots ?? []).map((s) => s.id));
+            const missingSeedSnaps = (sampleDefaults.recheckSnapshots ?? []).filter(
+              (s) => !existingSnapIds.has(s.id)
+            );
+            const hydratedRechecks = w.recheckSnapshots
+              ? [...w.recheckSnapshots, ...missingSeedSnaps].sort(
+                  (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+                )
+              : sampleDefaults.recheckSnapshots;
             return {
               ...w,
               websiteUrl: w.websiteUrl ?? sampleDefaults.websiteUrl,
               knownFor: w.knownFor ?? sampleDefaults.knownFor,
               todaysActs: w.todaysActs ?? sampleDefaults.todaysActs,
               ruleRegister: w.ruleRegister ?? sampleDefaults.ruleRegister,
-              recheckSnapshots: w.recheckSnapshots ?? sampleDefaults.recheckSnapshots,
+              recheckSnapshots: hydratedRechecks,
               bookTools: w.bookTools ?? sampleDefaults.bookTools,
               sproutItems: w.sproutItems ?? {},
               starItems: w.starItems ?? {},

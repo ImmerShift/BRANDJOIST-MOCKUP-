@@ -27,6 +27,8 @@ test('2. Every blueprint collection has an explicit hardened match block', () =>
       '/talents/{talentId}',
       '/users/{userId}',
       '/workspaces/{workspaceId}',
+      '/workspaces/{workspaceId}/proofFiles/{fileId}',
+      '/workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId}',
     ]
   );
   for (const colPath of paths) {
@@ -344,4 +346,31 @@ test('21. Data Connectors workspace field is bounded and synced with blueprint f
 
   assert.ok(blueprint.entities.BrandWorkspaceDoc.properties.dataConnectors);
 });
+
+test('22. Cloud Proof Vault manifests and chunks enforce Master Gate, MIME allowlist, 500 KB bound, immutability, and anti-listing', () => {
+  const manifestBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}/proofFiles/{fileId}'),
+    rulesText.indexOf('match /workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId}')
+  );
+  assert.match(manifestBlock, /allow list: if false;/);
+  assert.match(manifestBlock, /allow update: if false;/);
+  assert.match(manifestBlock, /isWorkspaceMemberById\(workspaceId\)/);
+  assert.match(manifestBlock, /incoming\(\)\.uploadedByRole == 'owner'/);
+  assert.match(manifestBlock, /incoming\(\)\.uploadedByRole == 'helper'/);
+
+  const chunkBlock = rulesText.slice(
+    rulesText.indexOf('match /workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId}')
+  );
+  assert.match(chunkBlock, /allow list: if false;/);
+  assert.match(chunkBlock, /allow update: if false;/);
+  assert.match(chunkBlock, /exists\(\/databases\/\$\(database\)\/documents\/workspaces\/\$\(workspaceId\)\/proofFiles\/\$\(fileId\)\)/);
+  assert.match(chunkBlock, /incoming\(\)\.chunkIndex < get\(/);
+
+  assert.match(rulesText, /data\.sizeBytes is int && data\.sizeBytes >= 1 && data\.sizeBytes <= 5242880/);
+  assert.match(rulesText, /data\.chunkCount is int && data\.chunkCount >= 1 && data\.chunkCount <= 16/);
+  assert.match(rulesText, /data\.dataBase64 is string && data\.dataBase64\.size\(\) >= 1 && data\.dataBase64\.size\(\) <= 500000/);
+  assert.ok(blueprint.entities.ProofFileManifestDoc);
+  assert.ok(blueprint.entities.ProofFileChunkDoc);
+});
+
 

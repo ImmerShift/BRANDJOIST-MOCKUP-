@@ -1,0 +1,99 @@
+rules_version = '2';
+
+// BrandJoist Evidence Vault Firebase Storage Security Rules
+// Deploy to Firebase Storage in Firebase Console (Storage -> Rules) or via Firebase CLI.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedInVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(val) {
+      return val is string && val.matches('^[a-zA-Z0-9_-]{3,80}$');
+    }
+
+    function isSafeFileName(name) {
+      return name is string
+        && name.size() >= 1
+        && name.size() <= 120
+        && !name.matches('.*\\.\\..*');
+    }
+
+    function isAllowedProofContentType(ct) {
+      return ct in [
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+        'application/pdf',
+        'text/plain',
+        'text/csv',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ];
+    }
+
+    function hasValidProofMetadata(workspaceId, fileId) {
+      return request.resource.metadata != null
+        && request.resource.metadata.workspaceId == workspaceId
+        && request.resource.metadata.fileId == fileId
+        && request.resource.metadata.uploadedByUid == request.auth.uid
+        && request.resource.metadata.ownerUid is string
+        && request.resource.metadata.ownerUid.size() > 0
+        && (
+          request.resource.metadata.ownerUid == request.auth.uid
+          || (
+            request.resource.metadata.helperEmail is string
+            && request.auth.token.email != null
+            && request.resource.metadata.helperEmail == request.auth.token.email.lower()
+          )
+        );
+    }
+
+    function canReadStoredProof() {
+      return resource.metadata != null
+        && (
+          resource.metadata.ownerUid == request.auth.uid
+          || resource.metadata.uploadedByUid == request.auth.uid
+          || (
+            resource.metadata.helperEmail is string
+            && request.auth.token.email != null
+            && resource.metadata.helperEmail == request.auth.token.email.lower()
+          )
+        );
+    }
+
+    function canDeleteStoredProof() {
+      return resource.metadata != null
+        && (
+          resource.metadata.ownerUid == request.auth.uid
+          || resource.metadata.uploadedByUid == request.auth.uid
+        );
+    }
+
+    match /workspaces/{workspaceId}/proofFiles/{fileId}/{fileName} {
+      allow read: if isSignedInVerified()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && canReadStoredProof();
+
+      allow create, update: if isSignedInVerified()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isSafeFileName(fileName)
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && isAllowedProofContentType(request.resource.contentType)
+        && hasValidProofMetadata(workspaceId, fileId);
+
+      allow delete: if isSignedInVerified()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && canDeleteStoredProof();
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

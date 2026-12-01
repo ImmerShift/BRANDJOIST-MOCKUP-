@@ -625,6 +625,75 @@
         "honestNote",
         "createdAt"
       ]
+    },
+    "ProofFileManifestDoc": {
+      "title": "ProofFileManifestDoc",
+      "description": "Immutable manifest for a cloud-backed Evidence Vault proof file synced across Owner and Invited Helper devices.",
+      "type": "object",
+      "properties": {
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/csv",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ]
+        },
+        "sizeBytes": { "type": "integer" },
+        "sha256": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "chunkCount": { "type": "integer" },
+        "uploadedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByRole": { "type": "string", "enum": ["owner", "helper"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fileId",
+        "workspaceId",
+        "ownerUid",
+        "itemId",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "sha256",
+        "chunkCount",
+        "uploadedByUid",
+        "uploadedByRole",
+        "createdAt"
+      ]
+    },
+    "ProofFileChunkDoc": {
+      "title": "ProofFileChunkDoc",
+      "description": "Bounded base64 binary chunk (<= 500 KB) belonging to a ProofFileManifestDoc for cross-device Evidence Vault sync.",
+      "type": "object",
+      "properties": {
+        "chunkId": { "type": "string", "minLength": 7, "maxLength": 8, "pattern": "^chunk_[0-9]{1,2}$" },
+        "chunkIndex": { "type": "integer" },
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataBase64": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "chunkId",
+        "chunkIndex",
+        "fileId",
+        "workspaceId",
+        "ownerUid",
+        "uploadedByUid",
+        "dataBase64",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -663,6 +732,14 @@
     "/insideCheckLinks/{surveyToken}/submissions/{submissionId}": {
       "schema": { "$ref": "#/entities/InsideCheckSubmissionDoc" },
       "description": "Immutable anonymous staff Inside Check submissions creatable only when parent survey link is active and matches workspaceId/ownerUid; readable and deletable strictly by ownerUid."
+    },
+    "/workspaces/{workspaceId}/proofFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/ProofFileManifestDoc" },
+      "description": "Immutable cloud proof file manifest accessible only to verified parent workspace Owner or Invited Helper (never listable)."
+    },
+    "/workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ProofFileChunkDoc" },
+      "description": "Immutable bounded base64 chunks (<= 500 KB each) for cloud-synced Evidence Vault proof files, accessible strictly to verified parent workspace Owner or Invited Helper."
     }
   }
 }

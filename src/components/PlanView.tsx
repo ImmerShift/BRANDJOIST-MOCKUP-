@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Lock,
@@ -14,6 +15,7 @@ import {
 import { buildGetItDoneBrief } from '../domain/craftRecipes';
 import { buildWorkspacePlan, PILLARS } from '../domain/scoring';
 import { SEED_CATALOG } from '../domain/seedCatalog';
+import { isBrokenProofStep } from '../domain/smartProofScanner';
 import { buildSanitizedJobBrief, matchAgencyPartnersForPillar } from '../domain/stage4';
 import type {
   BrandScoreSummary,
@@ -220,12 +222,27 @@ export function PlanView({
       {topNextStep ? (
         <section
           aria-label="Top next step"
-          className="bg-white border border-[#D9D9E7] rounded-xl p-6 space-y-4"
+          data-testid="plan-top-next-step"
+          className={`bg-white border rounded-xl p-6 space-y-4 ${
+            isBrokenProofStep(topNextStep)
+              ? 'border-[#F1C6C6] border-l-4 border-l-[#C22F2F]'
+              : 'border-[#D9D9E7]'
+          }`}
         >
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#55547A] tabular-nums">
-                <span className="font-semibold text-[#F15A24]">Start here: Next step</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#55547A] tabular-nums">
+                {isBrokenProofStep(topNextStep) ? (
+                  <span
+                    data-testid="plan-top-broken-proof-tag"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#F1C6C6] bg-[#FDF2F2] font-semibold text-[#9E1C1C]"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    Broken Proof · Urgent
+                  </span>
+                ) : (
+                  <span className="font-semibold text-[#F15A24]">Start here: Next step</span>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>
                   {PILLARS.find((p) => p.id === topNextStep.pillarId)?.shortName}
@@ -489,14 +506,24 @@ export function PlanView({
           <ol className="divide-y divide-[#ECECF5]">
             {filteredSteps.slice(0, 25).map((step, idx) => {
               const pillar = PILLARS.find((p) => p.id === step.pillarId)!;
+              const isBroken = isBrokenProofStep(step);
               return (
                 <li
                   key={step.id}
-                  className="py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                  data-testid={isBroken ? `plan-broken-step-${step.id}` : undefined}
+                  className={`py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
+                    isBroken ? 'bg-[#FFFBFB] -mx-5 lg:-mx-6 px-5 lg:px-6 border-l-4 border-l-[#C22F2F]' : ''
+                  }`}
                 >
                   <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#55547A] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#55547A] tabular-nums">
                       <span className="font-mono font-semibold text-[#1B1464]">#{idx + 1}</span>
+                      {isBroken && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#F1C6C6] bg-[#FDF2F2] text-[#9E1C1C] font-semibold text-[11px]">
+                          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          Broken Proof
+                        </span>
+                      )}
                       <span>{pillar.shortName}</span>
                       <span aria-hidden="true">·</span>
                       <span>

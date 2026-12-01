@@ -550,6 +550,114 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidProofMimeType(mime) {
+      return mime is string && mime.size() <= 80 && mime in [
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+        'application/pdf',
+        'text/plain',
+        'text/csv',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ];
+    }
+
+    function isValidChunkId(chunkId) {
+      return chunkId is string && chunkId.size() >= 7 && chunkId.size() <= 8 && chunkId.matches('^chunk_[0-9]{1,2}$');
+    }
+
+    function isWorkspaceMemberById(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && (
+          get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid ||
+          (
+            get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.helperEmail is string
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.helperEmail.size() > 0
+            && request.auth.token.email is string
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.helperEmail.lower() == request.auth.token.email.lower()
+          )
+        );
+    }
+
+    function isWorkspaceOwnerById(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidProofFileManifest(data, workspaceId, fileId) {
+      return data.keys().hasAll([
+          'fileId',
+          'workspaceId',
+          'ownerUid',
+          'itemId',
+          'fileName',
+          'mimeType',
+          'sizeBytes',
+          'sha256',
+          'chunkCount',
+          'uploadedByUid',
+          'uploadedByRole',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'fileId',
+          'workspaceId',
+          'ownerUid',
+          'itemId',
+          'fileName',
+          'mimeType',
+          'sizeBytes',
+          'sha256',
+          'chunkCount',
+          'uploadedByUid',
+          'uploadedByRole',
+          'createdAt'
+        ])
+        && data.fileId is string && data.fileId == fileId && isValidId(data.fileId)
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 64
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && isValidProofMimeType(data.mimeType)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 5242880
+        && data.sha256 is string && data.sha256.size() >= 8 && data.sha256.size() <= 128
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 16
+        && data.uploadedByUid is string && data.uploadedByUid == request.auth.uid && isValidId(data.uploadedByUid)
+        && data.uploadedByRole is string && data.uploadedByRole in ['owner', 'helper']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProofFileChunk(data, workspaceId, fileId, chunkId) {
+      return data.keys().hasAll([
+          'chunkId',
+          'chunkIndex',
+          'fileId',
+          'workspaceId',
+          'ownerUid',
+          'uploadedByUid',
+          'dataBase64',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'chunkId',
+          'chunkIndex',
+          'fileId',
+          'workspaceId',
+          'ownerUid',
+          'uploadedByUid',
+          'dataBase64',
+          'createdAt'
+        ])
+        && data.chunkId is string && data.chunkId == chunkId && isValidChunkId(data.chunkId)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 15
+        && data.fileId is string && data.fileId == fileId && isValidId(data.fileId)
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.uploadedByUid is string && data.uploadedByUid == request.auth.uid && isValidId(data.uploadedByUid)
+        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 500000
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection: /users/{userId} (PII Isolated, Strictly Owner-Only) ---
     match /users/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
@@ -976,6 +1084,72 @@ service cloud.firestore {
     match /admins/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
       allow list, create, update, delete: if false;
+    }
+
+    // --- Subcollection: /workspaces/{workspaceId}/proofFiles/{fileId} (Cloud Evidence Vault Manifests, No List) ---
+    match /workspaces/{workspaceId}/proofFiles/{fileId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isWorkspaceMemberById(workspaceId);
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isValidProofFileManifest(incoming(), workspaceId, fileId)
+        && incoming().createdAt == request.time
+        && isWorkspaceMemberById(workspaceId)
+        && incoming().ownerUid == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid
+        && (
+          (isWorkspaceOwnerById(workspaceId) && incoming().uploadedByRole == 'owner') ||
+          (!isWorkspaceOwnerById(workspaceId) && incoming().uploadedByRole == 'helper')
+        );
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && (
+          isWorkspaceOwnerById(workspaceId) ||
+          (isWorkspaceMemberById(workspaceId) && existing().uploadedByUid == request.auth.uid)
+        );
+    }
+
+    // --- Subcollection: /workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId} (Bounded Base64 Chunks, No List) ---
+    match /workspaces/{workspaceId}/proofFiles/{fileId}/chunks/{chunkId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isValidChunkId(chunkId)
+        && isWorkspaceMemberById(workspaceId);
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isValidChunkId(chunkId)
+        && isValidProofFileChunk(incoming(), workspaceId, fileId, chunkId)
+        && incoming().createdAt == request.time
+        && isWorkspaceMemberById(workspaceId)
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/proofFiles/$(fileId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)/proofFiles/$(fileId)).data.ownerUid == incoming().ownerUid
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)/proofFiles/$(fileId)).data.uploadedByUid == request.auth.uid
+        && incoming().chunkIndex < get(/databases/$(database)/documents/workspaces/$(workspaceId)/proofFiles/$(fileId)).data.chunkCount;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidId(fileId)
+        && isValidChunkId(chunkId)
+        && (
+          isWorkspaceOwnerById(workspaceId) ||
+          (isWorkspaceMemberById(workspaceId) && existing().uploadedByUid == request.auth.uid)
+        );
     }
   }
 }

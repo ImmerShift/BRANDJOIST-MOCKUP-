@@ -1,0 +1,52 @@
+import type React from 'react';
+import {
+  BarChart3,
+  BookOpen,
+  Briefcase,
+  Building2,
+  ClipboardCheck,
+  Compass,
+  GitCompare,
+  Globe,
+  GraduationCap,
+  Heart,
+  Layers,
+  ListChecks,
+  Radar,
+  RefreshCw,
+  Repeat,
+  Scale,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
+import type { TabId } from '../domain/navigation';
+
+export const NAV_TAB_ICONS: Record<
+  TabId,
+  React.ComponentType<{ className?: string }>
+> = {
+  map: Compass,
+  scan: Globe,
+  missions: ClipboardCheck,
+  heart: Heart,
+  truth: Scale,
+  plan: ListChecks,
+  insights: BarChart3,
+  gid: Briefcase,
+  talent: UserCheck,
+  craft: Sparkles,
+  academy: GraduationCap,
+  keep: Repeat,
+  outside: Radar,
+  rivals: GitCompare,
+  recheck: RefreshCw,
+  tools: Wrench,
+  directory: BookOpen,
+  share: Share2,
+  agency: Building2,
+  enterprise: Layers,
+  account: ShieldCheck,
+};

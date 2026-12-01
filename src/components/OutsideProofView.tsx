@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
-  Check,
   Eye,
   MessageSquare,
   Plus,
@@ -20,9 +19,27 @@ import {
   evaluateInsideCheck,
   evaluateReviewsAndMentions,
 } from '../domain/stage3';
+import {
+  filterAndSortMentions,
+  toggleSortState,
+  type MentionReplyFilter,
+  type MentionSortKey,
+  type SortDirection,
+  type SortState,
+} from '../domain/tableFilters';
 import { DataConnectorHubView, type DataConnectorSyncCommit } from './DataConnectorHubView';
 import { WatchDigestPanel } from './WatchDigestPanel';
 import { InsideCheckLinkCard } from './InsideCheckLinkCard';
+import {
+  Button,
+  InlineNotice,
+  MetricStrip,
+  SegmentedControl,
+  StatusIndicator,
+  UnderlineTabs,
+} from './ui/Primitives';
+import { SortableTh, TableSearchInput } from './ui/DataTableControls';
+import { notify } from './ui/Toaster';
 import type { PublicInsideCheckSurvey } from '../domain/insideCheckLink';
 import type {
   BrandScoreSummary,
@@ -39,9 +56,12 @@ import type {
   WatchSettings,
 } from '../domain/types';
 
+export type OutsideProofSubTab = 'reviews' | 'inside' | 'ghost' | 'watch' | 'connectors';
+
 interface OutsideProofViewProps {
   workspace: BrandWorkspace;
   score: BrandScoreSummary;
+  initialSubTab?: OutsideProofSubTab;
   isOwner?: boolean;
   cloudSynced?: boolean;
   syncingInsideChecks?: boolean;
@@ -75,6 +95,7 @@ const DEFAULT_OUTSIDE: OutsideProofData = {
 export function OutsideProofView({
   workspace,
   score,
+  initialSubTab,
   isOwner = true,
   cloudSynced = false,
   syncingInsideChecks = false,
@@ -94,10 +115,16 @@ export function OutsideProofView({
     () => computeConnectorHealthSummary(connectorHub),
     [connectorHub]
   );
-  const [subTab, setSubTab] = useState<'reviews' | 'inside' | 'ghost' | 'watch' | 'connectors'>(
-    'reviews'
-  );
-  const [notice, setNotice] = useState<string | null>(null);
+  const [subTab, setSubTab] = useState<OutsideProofSubTab>(initialSubTab ?? 'reviews');
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+  const setNotice = (msg: string | null) => {
+    if (msg) notify.success(msg);
+  };
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Add public mention / review state
@@ -108,7 +135,18 @@ export function OutsideProofView({
   const [pillarId, setPillarId] = useState<PillarId>('product_experience');
   const [excerpt, setExcerpt] = useState('');
 
-  // Reply modal inline state
+  // Mentions table filter & sort state
+  const [mentionSearch, setMentionSearch] = useState('');
+  const [mentionChannelFilter, setMentionChannelFilter] = useState<
+    'all' | PublicMentionEntry['source']
+  >('all');
+  const [mentionReplyFilter, setMentionReplyFilter] = useState<MentionReplyFilter>('all');
+  const [mentionSort, setMentionSort] = useState<SortState<MentionSortKey>>({
+    key: 'observedAt',
+    direction: 'desc',
+  });
+
+  // Reply inline row state
   const [replyingId, setReplyingId] = useState<string | null>(null);
   const [replyProofUrl, setReplyProofUrl] = useState('');
   const [replyNote, setReplyNote] = useState('');
@@ -139,6 +177,29 @@ export function OutsideProofView({
   );
 
   const watchAlerts = useMemo(() => buildWatchAlerts(workspace), [workspace]);
+
+  const filteredMentions = useMemo(
+    () =>
+      filterAndSortMentions(outside.mentions, {
+        search: mentionSearch,
+        channel: mentionChannelFilter,
+        replyStatus: mentionReplyFilter,
+        sort: mentionSort,
+      }),
+    [outside.mentions, mentionSearch, mentionChannelFilter, mentionReplyFilter, mentionSort]
+  );
+
+  function handleSortMentions(key: MentionSortKey, defaultDir: SortDirection) {
+    setMentionSort((prev) => toggleSortState(prev, key, defaultDir));
+  }
+
+  const CHANNEL_LABELS: Record<PublicMentionEntry['source'], string> = {
+    reviews: 'Reviews',
+    maps: 'Map listing',
+    social: 'Social',
+    direct_feedback: 'Feedback card',
+    news: 'Press / blog',
+  };
 
   function handleAddMention(e: React.FormEvent) {
     e.preventDefault();
@@ -286,110 +347,119 @@ export function OutsideProofView({
 
   return (
     <div className="space-y-6">
-      {/* Header + Sub-Navigation */}
-      <section className="bg-white border border-[#D9D9E7] rounded-xl p-5 lg:p-6 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+      {/* Header + Flattened Unboxed MetricStrip + Flush Underline Tabs */}
+      <section className="bg-white border border-[#D9D9E7] rounded-xl overflow-hidden">
+        <div className="p-5 lg:p-6 space-y-5">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-[#0071BC]">
-              Stage 3 · Listening, Surveys &amp; Watch (SRS Ch. 20, 60 &amp; 73)
-            </p>
-            <h1 className="font-display text-2xl font-extrabold text-[#17163F]">
-              Outside Proof: What Staff &amp; Customers Say
+            <p className="text-xs font-semibold text-[#0071BC]">Outside Proof</p>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#17163F]">
+              What Staff &amp; Customers Say
             </h1>
             <p className="text-sm text-[#55547A] max-w-2xl">
-              Verify your Brand Heart against outside reality through public mentions, anonymous staff Inside Checks, Ghost Buyer visits, and Watch reminders.
+              Check your Brand Heart against outside reality through public reviews, anonymous staff mirror replies, ordinary-customer visits, and automated data connectors.
             </p>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center shrink-0">
-            <div className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-              <p className="text-[11px] text-[#55547A]">Reviews</p>
-              <p className="font-mono text-base font-bold text-[#1B1464] tabular-nums">
-                {reviewSummary.averageRating !== null ? `${reviewSummary.averageRating}/5` : '—'}
-              </p>
-            </div>
-            <div className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-              <p className="text-[11px] text-[#55547A]">Staff Mirror</p>
-              <p className="font-mono text-base font-bold text-[#167A4D] tabular-nums">
-                {insideSummary.overallStaffScore10 !== null
-                  ? `${insideSummary.overallStaffScore10}/10`
-                  : '—'}
-              </p>
-            </div>
-            <div className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-              <p className="text-[11px] text-[#55547A]">Watch Alerts</p>
-              <p className="font-mono text-base font-bold text-[#8A5A00] tabular-nums">
-                {watchAlerts.length}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSubTab('connectors')}
-              className="px-3 py-2 rounded-lg bg-[#FAFAFD] border border-[#ECECF5] hover:border-[#1B1464] transition-colors text-center"
-            >
-              <p className="text-[11px] text-[#55547A]">Sync Health</p>
-              <p
-                className={`font-mono text-base font-bold tabular-nums ${
-                  connectorHealth.overallHealth === 'failing'
-                    ? 'text-[#C22F2F]'
-                    : connectorHealth.overallHealth === 'degraded'
-                      ? 'text-[#8A5A00]'
-                      : 'text-[#167A4D]'
-                }`}
-              >
-                {connectorHealth.successRatePct}%
-              </p>
-            </button>
+
+          <div className="pt-4 border-t border-[#ECECF5]">
+            <MetricStrip
+              columns={4}
+              items={[
+                {
+                  id: 'reviews',
+                  label: 'Reviews',
+                  value:
+                    reviewSummary.averageRating !== null
+                      ? `${reviewSummary.averageRating}`
+                      : '—',
+                  suffix: reviewSummary.averageRating !== null ? '/ 5' : undefined,
+                  sublabel: `${outside.mentions.length} logged · ${reviewSummary.repliedCount} replied`,
+                  tone: 'navy',
+                },
+                {
+                  id: 'staff',
+                  label: 'Staff Mirror',
+                  value:
+                    insideSummary.overallStaffScore10 !== null
+                      ? `${insideSummary.overallStaffScore10}`
+                      : '—',
+                  suffix: insideSummary.overallStaffScore10 !== null ? '/ 10' : undefined,
+                  sublabel: `${insideSummary.responseCount} anonymous ${insideSummary.responseCount === 1 ? 'reply' : 'replies'}`,
+                  tone: 'success',
+                },
+                {
+                  id: 'alerts',
+                  label: 'Watch Alerts',
+                  value: watchAlerts.length,
+                  sublabel:
+                    watchAlerts.length === 0 ? 'All quiet right now' : 'Active items to review',
+                  tone: watchAlerts.length > 0 ? 'warning' : 'ink',
+                },
+                {
+                  id: 'sync-health',
+                  label: 'Sync Health',
+                  value: `${connectorHealth.successRatePct}%`,
+                  sublabel: `${connectorHealth.activeConnectors} active ${connectorHealth.activeConnectors === 1 ? 'source' : 'sources'} · Open hub`,
+                  tone:
+                    connectorHealth.overallHealth === 'failing'
+                      ? 'error'
+                      : connectorHealth.overallHealth === 'degraded'
+                        ? 'warning'
+                        : 'success',
+                  onClick: () => setSubTab('connectors'),
+                  ariaLabel: `Sync Health ${connectorHealth.successRatePct} percent. Open Data Connector Hub`,
+                },
+              ]}
+            />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#ECECF5]">
-          {(
-            [
-              ['reviews', `Reviews & Mentions (${outside.mentions.length})`, MessageSquare],
-              ['inside', `Inside Check — Staff (${outside.insideChecks.length})`, Users],
-              ['ghost', `Ghost Buyer (${outside.ghostBuyerVisits.length})`, Eye],
-              ['watch', `Watch & Reminders (${watchAlerts.length})`, Bell],
-              ['connectors', `Data Connector Hub (${connectorHub.connectors.length})`, Workflow],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={id === 'connectors' ? 'outside-tab-connectors' : undefined}
-              onClick={() => {
-                setSubTab(id);
-                setErrorMsg(null);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap ${
-                subTab === id
-                  ? 'bg-[#1B1464] text-white'
-                  : 'bg-[#F5F5FA] text-[#55547A] hover:text-[#17163F]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
+        <div className="px-5 lg:px-6 border-t border-[#ECECF5]">
+          <UnderlineTabs
+            ariaLabel="Outside Proof sections"
+            activeId={subTab}
+            onChange={(id) => {
+              setSubTab(id);
+              setErrorMsg(null);
+            }}
+            className="border-b-0 mb-0"
+            tabs={[
+              {
+                id: 'reviews',
+                label: 'Reviews & Mentions',
+                count: outside.mentions.length,
+                icon: MessageSquare,
+              },
+              {
+                id: 'inside',
+                label: 'Inside Check',
+                count: outside.insideChecks.length,
+                icon: Users,
+              },
+              {
+                id: 'ghost',
+                label: 'Ghost Buyer',
+                count: outside.ghostBuyerVisits.length,
+                icon: Eye,
+              },
+              {
+                id: 'watch',
+                label: 'Watch & Reminders',
+                count: watchAlerts.length,
+                icon: Bell,
+              },
+              {
+                id: 'connectors',
+                label: 'Data Connector Hub',
+                count: connectorHub.connectors.length,
+                icon: Workflow,
+                testId: 'outside-tab-connectors',
+              },
+            ]}
+          />
         </div>
       </section>
 
-      {notice && (
-        <p
-          role="status"
-          className="p-3 rounded-lg bg-[#EDF8F2] border border-[#BDE5CF] text-xs font-semibold text-[#167A4D] flex items-center gap-2"
-        >
-          <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {notice}
-        </p>
-      )}
-      {errorMsg && (
-        <p
-          role="alert"
-          className="p-3 rounded-lg bg-[#FDF2F2] border border-[#F1C6C6] text-xs font-semibold text-[#9E1C1C]"
-        >
-          {errorMsg}
-        </p>
-      )}
+      {errorMsg && <InlineNotice tone="error">{errorMsg}</InlineNotice>}
 
       {/* TAB 1: PUBLIC MENTIONS & REVIEW FAIRNESS RULES */}
       {subTab === 'reviews' && (
@@ -414,15 +484,15 @@ export function OutsideProofView({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
+                  <div className="pl-6">
+                    <Button
+                      variant="primary"
+                      size="sm"
                       disabled={pat.hasPlanAction}
                       onClick={() => handleSendPatternToPlan(pat.theme, pat.pillarId, pat.count)}
-                      className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a] disabled:opacity-50"
                     >
                       {pat.hasPlanAction ? 'Tracked in Plan' : 'Send Repeating Fix to Plan'}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -542,113 +612,241 @@ export function OutsideProofView({
                 />
               </div>
               <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full inline-flex items-center justify-center gap-1 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a]"
-                >
+                <Button type="submit" variant="primary" size="md" className="w-full">
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   Log Mention
-                </button>
+                </Button>
               </div>
             </form>
           </section>
 
-          {/* Mention Feed */}
-          <section className="bg-white border border-[#D9D9E7] rounded-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#D9D9E7] flex items-center justify-between">
-              <h2 className="font-display text-base font-bold text-[#17163F]">
-                Logged Mentions &amp; Reviews ({outside.mentions.length})
-              </h2>
-              <span className="text-xs text-[#55547A] tabular-nums">
-                {reviewSummary.repliedCount} replied · {reviewSummary.unrepliedCount} waiting
-              </span>
+          {/* Searchable, Filterable & Sortable Mention Table */}
+          <section
+            data-testid="outside-mentions-table"
+            className="bg-white border border-[#D9D9E7] rounded-xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-[#ECECF5] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#17163F]">
+                    Logged Mentions &amp; Reviews ({filteredMentions.length}
+                    {filteredMentions.length !== outside.mentions.length
+                      ? ` of ${outside.mentions.length}`
+                      : ''}
+                    )
+                  </h2>
+                  <p className="text-xs text-[#55547A] tabular-nums">
+                    {reviewSummary.repliedCount} replied · {reviewSummary.unrepliedCount} waiting
+                  </p>
+                </div>
+
+                <SegmentedControl
+                  ariaLabel="Filter mentions by reply status"
+                  roleMode="group"
+                  activeId={mentionReplyFilter}
+                  onChange={setMentionReplyFilter}
+                  options={[
+                    { id: 'all', label: 'All' },
+                    { id: 'waiting', label: `Waiting (${reviewSummary.unrepliedCount})` },
+                    { id: 'replied', label: `Replied (${reviewSummary.repliedCount})` },
+                  ]}
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <TableSearchInput
+                  value={mentionSearch}
+                  onChange={setMentionSearch}
+                  placeholder="Search reviewer, theme, or quote..."
+                  ariaLabel="Search logged mentions and reviews"
+                  testId="mentions-search-input"
+                  className="flex-1"
+                />
+                <select
+                  aria-label="Filter mentions by channel"
+                  data-testid="mentions-channel-filter"
+                  value={mentionChannelFilter}
+                  onChange={(e) =>
+                    setMentionChannelFilter(
+                      e.target.value as 'all' | PublicMentionEntry['source']
+                    )
+                  }
+                  className="rounded-lg border border-[#D9D9E7] bg-white px-3 py-1.5 text-xs font-medium text-[#17163F]"
+                >
+                  <option value="all">All channels</option>
+                  <option value="reviews">Reviews</option>
+                  <option value="maps">Map listing</option>
+                  <option value="social">Social</option>
+                  <option value="direct_feedback">Feedback card</option>
+                  <option value="news">Press / blog</option>
+                </select>
+              </div>
             </div>
-            <ul className="divide-y divide-[#ECECF5]">
-              {outside.mentions.map((m) => {
-                const isOutlier = reviewSummary.isolatedOneStarOutliers.some((o) => o.id === m.id);
-                return (
-                  <li key={m.id} className="p-5 space-y-2.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-[#17163F]">
-                          {m.authorLabel}{' '}
-                          <span className="font-mono text-xs text-[#1B1464] tabular-nums">
-                            · {m.rating ?? '—'}/5
-                          </span>{' '}
-                          <span className="text-xs font-normal text-[#55547A]">
-                            · Theme: {m.theme} · {m.observedAt.slice(0, 10)}
-                          </span>
-                        </p>
-                        <p className="text-sm text-[#26254A] mt-1">&ldquo;{m.excerpt}&rdquo;</p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {isOutlier && (
-                          <span className="text-xs font-semibold text-[#167A4D]">
-                            Protected 1-star outlier
-                          </span>
-                        )}
-                        {m.replied ? (
-                          <span className="text-xs font-semibold text-[#167A4D]">Replied</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setReplyingId(replyingId === m.id ? null : m.id)}
-                            className="px-3 py-1 text-xs font-semibold rounded-md border border-[#D9D9E7] text-[#1B1464] hover:bg-[#F5F5FA]"
-                          >
-                            Log Reply Proof
-                          </button>
-                        )}
-                      </div>
-                    </div>
 
-                    {m.replied && (m.replyNote || m.replyProofUrl) && (
-                      <p className="text-xs text-[#167A4D] bg-[#F5FBF7] border border-[#D4EFE0] rounded-md px-3 py-2">
-                        Reply logged: {m.replyNote}
-                        {m.replyProofUrl ? ` · ${m.replyProofUrl}` : ''}
-                      </p>
-                    )}
+            {filteredMentions.length === 0 ? (
+              <div className="p-8 text-center space-y-1.5">
+                <p className="text-sm font-semibold text-[#17163F]">
+                  No mentions match your current search or filters
+                </p>
+                <p className="text-xs text-[#55547A]">
+                  Clear the search query or switch the channel and reply filters to view all mentions.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#FAFAFD] text-[#55547A] border-b border-[#ECECF5]">
+                    <tr>
+                      <SortableTh
+                        columnKey="author"
+                        label="Reviewer & Quote"
+                        sort={mentionSort}
+                        onSort={handleSortMentions}
+                        defaultDirection="asc"
+                      />
+                      <SortableTh
+                        columnKey="theme"
+                        label="Theme"
+                        sort={mentionSort}
+                        onSort={handleSortMentions}
+                        defaultDirection="asc"
+                      />
+                      <th className="px-4 py-2.5 font-semibold whitespace-nowrap">Channel</th>
+                      <SortableTh
+                        columnKey="rating"
+                        label="Rating"
+                        sort={mentionSort}
+                        onSort={handleSortMentions}
+                        align="right"
+                        defaultDirection="desc"
+                      />
+                      <SortableTh
+                        columnKey="observedAt"
+                        label="Date"
+                        sort={mentionSort}
+                        onSort={handleSortMentions}
+                        defaultDirection="desc"
+                      />
+                      <th className="px-4 py-2.5 font-semibold whitespace-nowrap">Status</th>
+                      <th className="px-4 py-2.5 font-semibold text-right whitespace-nowrap">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECECF5] tabular-nums">
+                    {filteredMentions.map((m) => {
+                      const isOutlier = reviewSummary.isolatedOneStarOutliers.some(
+                        (o) => o.id === m.id
+                      );
+                      const isReplying = replyingId === m.id;
+                      return (
+                        <React.Fragment key={m.id}>
+                          <tr className="hover:bg-[#FAFAFD] align-top">
+                            <td className="px-4 py-3.5 max-w-md">
+                              <p className="font-semibold text-[#17163F]">{m.authorLabel}</p>
+                              <p className="text-[#26254A] mt-0.5 leading-relaxed">
+                                &ldquo;{m.excerpt}&rdquo;
+                              </p>
+                              {m.replied && (m.replyNote || m.replyProofUrl) && (
+                                <p className="mt-1.5 text-[11px] text-[#167A4D]">
+                                  Reply logged: {m.replyNote}
+                                  {m.replyProofUrl ? ` · ${m.replyProofUrl}` : ''}
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 font-medium text-[#17163F] whitespace-nowrap">
+                              {m.theme}
+                            </td>
+                            <td className="px-4 py-3.5 text-[#55547A] whitespace-nowrap">
+                              {CHANNEL_LABELS[m.source] ?? m.source}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono font-semibold text-right text-[#1B1464] whitespace-nowrap">
+                              {m.rating !== undefined ? `${m.rating}/5` : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-[#55547A] whitespace-nowrap">
+                              {m.observedAt.slice(0, 10)}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="space-y-1">
+                                {m.replied ? (
+                                  <StatusIndicator tone="success" label="Replied" />
+                                ) : (
+                                  <StatusIndicator tone="warning" label="Waiting" />
+                                )}
+                                {isOutlier && (
+                                  <p className="text-[11px] font-medium text-[#167A4D]">
+                                    Protected 1-star outlier
+                                  </p>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                              {!m.replied && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setReplyingId(isReplying ? null : m.id)}
+                                >
+                                  {isReplying ? 'Cancel' : 'Log Reply'}
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
 
-                    {replyingId === m.id && (
-                      <div className="p-3 rounded-lg bg-[#F5F5FA] border border-[#D9D9E7] grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-                        <div>
-                          <label htmlFor={`reply-note-${m.id}`} className="block text-xs text-[#55547A] mb-1">
-                            Calm reply summary
-                          </label>
-                          <input
-                            id={`reply-note-${m.id}`}
-                            type="text"
-                            value={replyNote}
-                            onChange={(e) => setReplyNote(e.target.value)}
-                            placeholder="Apologized and confirmed room check..."
-                            className="w-full rounded-md border border-[#D9D9E7] bg-white px-2.5 py-1.5 text-xs text-[#17163F]"
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor={`reply-url-${m.id}`} className="block text-xs text-[#55547A] mb-1">
-                            Public reply link (optional)
-                          </label>
-                          <input
-                            id={`reply-url-${m.id}`}
-                            type="url"
-                            value={replyProofUrl}
-                            onChange={(e) => setReplyProofUrl(e.target.value)}
-                            placeholder="https://..."
-                            className="w-full rounded-md border border-[#D9D9E7] bg-white px-2.5 py-1.5 text-xs text-[#17163F]"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveReply(m.id)}
-                          className="px-3 py-1.5 text-xs font-semibold rounded-md bg-[#1B1464] text-white hover:bg-[#130e4a]"
-                        >
-                          Save Reply Proof
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                          {isReplying && (
+                            <tr className="bg-[#F8F8FC]">
+                              <td colSpan={7} className="px-5 py-3.5">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                                  <div>
+                                    <label
+                                      htmlFor={`reply-note-${m.id}`}
+                                      className="block text-xs font-medium text-[#55547A] mb-1"
+                                    >
+                                      Calm reply summary
+                                    </label>
+                                    <input
+                                      id={`reply-note-${m.id}`}
+                                      type="text"
+                                      value={replyNote}
+                                      onChange={(e) => setReplyNote(e.target.value)}
+                                      placeholder="Apologized and confirmed room check..."
+                                      className="w-full rounded-lg border border-[#D9D9E7] bg-white px-2.5 py-1.5 text-xs text-[#17163F]"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label
+                                      htmlFor={`reply-url-${m.id}`}
+                                      className="block text-xs font-medium text-[#55547A] mb-1"
+                                    >
+                                      Public reply link (optional)
+                                    </label>
+                                    <input
+                                      id={`reply-url-${m.id}`}
+                                      type="url"
+                                      value={replyProofUrl}
+                                      onChange={(e) => setReplyProofUrl(e.target.value)}
+                                      placeholder="https://..."
+                                      className="w-full rounded-lg border border-[#D9D9E7] bg-white px-2.5 py-1.5 text-xs text-[#17163F]"
+                                    />
+                                  </div>
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => handleSaveReply(m.id)}
+                                  >
+                                    Save Reply Proof
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -674,7 +872,7 @@ export function OutsideProofView({
             <section className="lg:col-span-5 bg-white border border-[#D9D9E7] rounded-xl p-5 space-y-4">
               <div>
                 <p className="text-xs font-semibold text-[#0071BC]">
-                  Manual Offline Entry · Anonymous Staff Mirror (SRS Ch. 20)
+                  Offline Entry · Anonymous Staff Mirror
                 </p>
                 <h2 className="font-display text-lg font-bold text-[#17163F] mt-0.5">
                   Log an offline anonymous reply
@@ -742,28 +940,25 @@ export function OutsideProofView({
                 />
               </div>
 
-              <button
-                type="submit"
-                className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a]"
-              >
+              <Button type="submit" variant="primary" size="md" className="w-full">
                 Save Anonymous Staff Reply
-              </button>
+              </Button>
             </form>
           </section>
 
-          <section className="lg:col-span-7 bg-white border border-[#D9D9E7] rounded-xl p-5 space-y-4">
+          <section className="lg:col-span-7 bg-white border border-[#D9D9E7] rounded-xl p-5 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECECF5] pb-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-[#17163F]">
                   Owner vs. Staff Summary ({insideSummary.responseCount} replies)
                 </h2>
                 <p className="text-xs text-[#55547A]">
-                  Directly checks for Case 2 (owners believing in a promise that staff feel is broken).
+                  Spots gaps where owners believe in a promise that frontline staff feel is broken.
                 </p>
               </div>
               <div className="text-right tabular-nums">
                 <p className="text-xs text-[#55547A]">Staff Average</p>
-                <p className="font-mono text-2xl font-bold text-[#1B1464]">
+                <p className="font-display text-2xl font-extrabold text-[#1B1464]">
                   {insideSummary.overallStaffScore10 !== null
                     ? `${insideSummary.overallStaffScore10.toFixed(1)}/10`
                     : '—'}
@@ -772,30 +967,38 @@ export function OutsideProofView({
             </div>
 
             {insideSummary.divergenceDetected && (
-              <div className="p-3.5 rounded-lg bg-[#FFF8EB] border border-[#F3D19B] text-xs text-[#6B4600]">
+              <InlineNotice tone="warning">
                 <strong className="text-[#17163F]">Staff-vs-Owner gap flagged:</strong> Staff responses highlight everyday friction delivering the written promise. This automatically surfaces in Truth Check → Joist Rules.
-              </div>
+              </InlineNotice>
             )}
 
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="p-3 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-                <p className="text-xs text-[#55547A]">Promise clarity</p>
-                <p className="font-mono text-lg font-bold text-[#17163F] tabular-nums">
-                  {insideSummary.promiseClarityAvg ?? '—'}/5
-                </p>
-              </div>
-              <div className="p-3 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-                <p className="text-xs text-[#55547A]">Team pride</p>
-                <p className="font-mono text-lg font-bold text-[#17163F] tabular-nums">
-                  {insideSummary.prideAvg ?? '—'}/5
-                </p>
-              </div>
-              <div className="p-3 rounded-lg bg-[#FAFAFD] border border-[#ECECF5]">
-                <p className="text-xs text-[#55547A]">Tools match promise</p>
-                <p className="font-mono text-lg font-bold text-[#17163F] tabular-nums">
-                  {insideSummary.toolsMatchAvg ?? '—'}/5
-                </p>
-              </div>
+            <div className="py-1 border-b border-[#ECECF5] pb-4">
+              <MetricStrip
+                columns={3}
+                items={[
+                  {
+                    id: 'clarity',
+                    label: 'Promise clarity',
+                    value: insideSummary.promiseClarityAvg ?? '—',
+                    suffix: '/ 5',
+                    tone: 'ink',
+                  },
+                  {
+                    id: 'pride',
+                    label: 'Team pride',
+                    value: insideSummary.prideAvg ?? '—',
+                    suffix: '/ 5',
+                    tone: 'ink',
+                  },
+                  {
+                    id: 'tools',
+                    label: 'Tools match promise',
+                    value: insideSummary.toolsMatchAvg ?? '—',
+                    suffix: '/ 5',
+                    tone: 'ink',
+                  },
+                ]}
+              />
             </div>
 
             <ul className="divide-y divide-[#ECECF5]">
@@ -823,9 +1026,7 @@ export function OutsideProofView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-5 bg-white border border-[#D9D9E7] rounded-xl p-5 space-y-4">
             <div>
-              <p className="text-xs font-semibold text-[#0071BC]">
-                Ordinary-Customer Check (SRS Ch. 20 &amp; Ch. 30)
-              </p>
+              <p className="text-xs font-semibold text-[#0071BC]">Ordinary-Customer Check</p>
               <h2 className="font-display text-lg font-bold text-[#17163F] mt-0.5">
                 Log a Ghost Buyer visit
               </h2>
@@ -914,12 +1115,9 @@ export function OutsideProofView({
                   className="w-full rounded-lg border border-[#D9D9E7] px-3 py-2 text-sm text-[#17163F]"
                 />
               </div>
-              <button
-                type="submit"
-                className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-[#1B1464] text-white hover:bg-[#130e4a]"
-              >
+              <Button type="submit" variant="primary" size="md" className="w-full">
                 Save Ghost Buyer Visit
-              </button>
+              </Button>
             </form>
           </section>
 

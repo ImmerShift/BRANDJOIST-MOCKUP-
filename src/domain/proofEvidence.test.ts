@@ -1,15 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildFirebaseStorageProofPath,
   buildVaultProofRef,
   collectWorkspaceProofEntries,
   extractVaultFileId,
   formatFileSize,
   formatShortSha256,
   generateProofFileId,
+  getProofStorageStatusMeta,
+  isFirebaseStorageFallbackableError,
+  isSafeFirebaseDownloadUrl,
   isSafeHttpProofUrl,
+  isValidFirebaseStorageProofPath,
   PROOF_FILE_MAX_BYTES,
   sanitizeProofFilename,
+  sanitizeStorageObjectFileName,
   validateProofFileMeta,
 } from './proofEvidence.ts';
 import { createRumahMadeWorkspace } from './sampleData.ts';
@@ -111,4 +117,110 @@ test('3. collectWorkspaceProofEntries aggregates proofs across floors and flags 
   assert.ok(stored);
   assert.equal(stored.storedLocally, true);
   assert.equal(stored.vaultFileId, fileId);
+});
+
+test('4. Firebase Storage proof paths sanitize filenames and strictly reject path traversal', () => {
+  const storagePath = buildFirebaseStorageProofPath(
+    'ws_rumah_made_01',
+    'pf_abc1234567',
+    'C:\\fakepath\\..\\Brand Guidelines (2026).pdf'
+  );
+  assert.equal(
+    storagePath,
+    'workspaces/ws_rumah_made_01/proofFiles/pf_abc1234567/Brand_Guidelines__2026_.pdf'
+  );
+  assert.equal(isValidFirebaseStorageProofPath(storagePath), true);
+  assert.equal(sanitizeStorageObjectFileName('../../etc/passwd'), 'passwd');
+
+  // Reject path traversal in workspaceId / fileId
+  assert.throws(() => buildFirebaseStorageProofPath('../escape', 'pf_abc1234567', 'proof.pdf'));
+  assert.throws(() => buildFirebaseStorageProofPath('ws_valid_01', 'pf/../bad', 'proof.pdf'));
+
+  // Reject malformed paths
+  assert.equal(isValidFirebaseStorageProofPath('workspaces/../proofFiles/pf_123456/a.pdf'), false);
+  assert.equal(isValidFirebaseStorageProofPath('other/ws_123/proofFiles/pf_123456/a.pdf'), false);
+  assert.equal(isValidFirebaseStorageProofPath('workspaces/ws_123/proofFiles/pf_123456/a/b.pdf'), false);
+});
+
+test('5. Firebase download URL validation, fallback error detection, and storage status metadata', () => {
+  assert.equal(
+    isSafeFirebaseDownloadUrl(
+      'https://firebasestorage.googleapis.com/v0/b/gen-lang-client-0368029677.firebasestorage.app/o/workspaces%2Fws1%2Fproof.pdf?alt=media&token=abc'
+    ),
+    true
+  );
+  assert.equal(isSafeFirebaseDownloadUrl('http://firebasestorage.googleapis.com/o/a.pdf'), false);
+  assert.equal(isSafeFirebaseDownloadUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeFirebaseDownloadUrl('https://evil.example/fake.pdf'), false);
+
+  assert.equal(isFirebaseStorageFallbackableError({ code: 'storage/unauthorized' }), true);
+  assert.equal(isFirebaseStorageFallbackableError({ code: 'storage/bucket-not-found' }), true);
+  assert.equal(isFirebaseStorageFallbackableError(new Error('Network CORS error')), true);
+
+  const firebaseMeta = getProofStorageStatusMeta(
+    {
+      type: 'file',
+      label: 'NIB.pdf',
+      urlOrRef: 'vault://pf_12345678',
+      addedBy: 'owner',
+      addedAt: '2026-11-30T00:00:00.000Z',
+      fileId: 'pf_12345678',
+      storageMode: 'cloud_synced',
+      storageProvider: 'firebase_storage',
+      storagePath: 'workspaces/ws_12345/proofFiles/pf_12345678/NIB.pdf',
+    },
+    true
+  );
+  assert.equal(firebaseMeta.label, 'Cloud Synced');
+  assert.equal(firebaseMeta.syncState, 'cloud_synced');
+  assert.equal(firebaseMeta.providerLabel, 'Firestore + Firebase Storage');
+  assert.equal(firebaseMeta.isCloud, true);
+  assert.equal(firebaseMeta.provider, 'firebase_storage');
+
+  const firestoreMeta = getProofStorageStatusMeta(
+    {
+      type: 'file',
+      label: 'Receipt.pdf',
+      urlOrRef: 'vault://pf_87654321',
+      addedBy: 'owner',
+      addedAt: '2026-11-30T00:00:00.000Z',
+      fileId: 'pf_87654321',
+      storageMode: 'cloud_synced',
+      storageProvider: 'firestore_chunks',
+    },
+    false
+  );
+  assert.equal(firestoreMeta.label, 'Cloud Synced');
+  assert.equal(firestoreMeta.providerLabel, 'Firestore Cloud Vault');
+  assert.equal(firestoreMeta.isCloud, true);
+
+  const localMeta = getProofStorageStatusMeta(
+    {
+      type: 'file',
+      label: 'NIB.pdf',
+      urlOrRef: 'vault://pf_12345678',
+      addedBy: 'owner',
+      addedAt: '2026-11-30T00:00:00.000Z',
+      fileId: 'pf_12345678',
+      storageMode: 'local_only',
+    },
+    true
+  );
+  assert.equal(localMeta.label, 'Local Only');
+  assert.equal(localMeta.syncState, 'local_only');
+  assert.equal(localMeta.providerLabel, 'Browser IndexedDB');
+  assert.equal(localMeta.isCloud, false);
+
+  const sampleMeta = getProofStorageStatusMeta(
+    {
+      type: 'file',
+      label: 'sample.pdf',
+      urlOrRef: 'uploaded://sample.pdf',
+      addedBy: 'owner',
+      addedAt: '2026-11-30T00:00:00.000Z',
+    },
+    false
+  );
+  assert.equal(sampleMeta.label, 'Sample Ref');
+  assert.equal(sampleMeta.syncState, 'legacy');
 });

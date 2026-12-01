@@ -4,8 +4,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Eye,
   GraduationCap,
+  HardDrive,
   Link2,
   Loader2,
   Paperclip,
@@ -41,15 +43,25 @@ import type {
   MissionViewMode,
   PillarId,
   ProofAttachment,
+  ProofVerification,
   SeedItemTemplate,
 } from '../domain/types';
 import { FactTagLabel } from './FactTagLabel';
 import { ProofPreviewModal } from './ProofPreviewModal';
 import {
   formatShortSha256,
+  isSafeHttpProofUrl,
   PROOF_FILE_ACCEPT_ATTR,
 } from '../domain/proofEvidence';
-import { saveProofFileToVault } from '../services/proofVault';
+import { getProofCheckBadgeMeta } from '../domain/proofVerification';
+import { auth } from '../firebase';
+import {
+  deleteProofFileFromVault,
+  getOrFetchProofFile,
+  runFileProofCheck,
+  runLinkProofCheck,
+  saveProofFileToVault,
+} from '../services/proofVault';
 
 interface MissionsViewProps {
   workspace: BrandWorkspace;
@@ -473,6 +485,9 @@ export function MissionsView({
             <MissionItemEditor
               key={currentOwnerItem.id}
               workspaceId={workspace.id}
+              isCloudWorkspace={Boolean(workspace.cloudSynced)}
+              workspaceOwnerUid={workspace.ownerUid}
+              workspaceHelperEmail={workspace.helperEmail}
               item={currentOwnerItem}
               brandType={workspace.brandType}
               record={activeRecords[currentOwnerItem.id]}
@@ -490,6 +505,9 @@ export function MissionsView({
               <MissionItemEditor
                 key={item.id}
                 workspaceId={workspace.id}
+                isCloudWorkspace={Boolean(workspace.cloudSynced)}
+                workspaceOwnerUid={workspace.ownerUid}
+                workspaceHelperEmail={workspace.helperEmail}
                 item={item}
                 brandType={workspace.brandType}
                 record={activeRecords[item.id]}
@@ -510,6 +528,9 @@ export function MissionsView({
 
 interface MissionItemEditorProps {
   workspaceId: string;
+  isCloudWorkspace: boolean;
+  workspaceOwnerUid?: string;
+  workspaceHelperEmail?: string;
   item: SeedItemTemplate;
   brandType: BrandType;
   record?: BrandItemRecord;
@@ -522,6 +543,9 @@ interface MissionItemEditorProps {
 
 function MissionItemEditor({
   workspaceId,
+  isCloudWorkspace,
+  workspaceOwnerUid,
+  workspaceHelperEmail,
   item,
   brandType,
   record,
@@ -558,6 +582,26 @@ function MissionItemEditor({
   const [proofMimeType, setProofMimeType] = useState<string | undefined>(record?.proof?.mimeType);
   const [proofSizeBytes, setProofSizeBytes] = useState<number | undefined>(record?.proof?.sizeBytes);
   const [proofSha256, setProofSha256] = useState<string | undefined>(record?.proof?.sha256);
+  const [proofStorageMode, setProofStorageMode] = useState<'local_only' | 'cloud_synced' | undefined>(
+    record?.proof?.storageMode
+  );
+  const [proofStorageProvider, setProofStorageProvider] = useState<
+    ProofAttachment['storageProvider']
+  >(record?.proof?.storageProvider);
+  const [proofStoragePath, setProofStoragePath] = useState<string | undefined>(
+    record?.proof?.storagePath
+  );
+  const [proofDownloadUrl, setProofDownloadUrl] = useState<string | undefined>(
+    record?.proof?.downloadUrl
+  );
+  const [proofCloudSyncedAt, setProofCloudSyncedAt] = useState<string | undefined>(
+    record?.proof?.cloudSyncedAt
+  );
+  const [proofVerification, setProofVerification] = useState<ProofVerification | undefined>(
+    record?.proof?.verification
+  );
+  const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null);
+  const [checkingProof, setCheckingProof] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [previewProofOpen, setPreviewProofOpen] = useState(false);
   const [privateNote, setPrivateNote] = useState(record?.privateNote ?? '');
@@ -580,6 +624,13 @@ function MissionItemEditor({
     setProofMimeType(record?.proof?.mimeType);
     setProofSizeBytes(record?.proof?.sizeBytes);
     setProofSha256(record?.proof?.sha256);
+    setProofStorageMode(record?.proof?.storageMode);
+    setProofStorageProvider(record?.proof?.storageProvider);
+    setProofStoragePath(record?.proof?.storagePath);
+    setProofDownloadUrl(record?.proof?.downloadUrl);
+    setProofCloudSyncedAt(record?.proof?.cloudSyncedAt);
+    setProofVerification(record?.proof?.verification);
+    setCloudSyncNotice(null);
     setPrivateNote(record?.privateNote ?? '');
     setValidationError(null);
   }, [record]);
@@ -590,9 +641,18 @@ function MissionItemEditor({
     e.target.value = '';
     if (!file) return;
     setValidationError(null);
+    setCloudSyncNotice(null);
     setUploadingFile(true);
     try {
-      const saved = await saveProofFileToVault(file, workspaceId, item.id);
+      const saved = await saveProofFileToVault(file, workspaceId, item.id, {
+        user: auth.currentUser,
+        workspace: {
+          id: workspaceId,
+          cloudSynced: isCloudWorkspace,
+          ownerUid: workspaceOwnerUid,
+          helperEmail: workspaceHelperEmail,
+        },
+      });
       setProofType('file');
       setProofLabel(saved.label);
       setProofUrlOrRef(saved.urlOrRef);
@@ -601,6 +661,15 @@ function MissionItemEditor({
       setProofMimeType(saved.mimeType);
       setProofSizeBytes(saved.sizeBytes);
       setProofSha256(saved.sha256);
+      setProofStorageMode(saved.storageMode);
+      setProofStorageProvider(saved.storageProvider);
+      setProofStoragePath(saved.storagePath);
+      setProofDownloadUrl(saved.downloadUrl);
+      setProofCloudSyncedAt(saved.cloudSyncedAt);
+      setProofVerification(undefined);
+      if (saved.cloudSyncNote) {
+        setCloudSyncNotice(saved.cloudSyncNote);
+      }
       if (factTag === 'missing' || factTag === 'self_reported') {
         setFactTag('verified');
       }
@@ -616,6 +685,13 @@ function MissionItemEditor({
   }
 
   function handleClearProofFile() {
+    if (proofFileId && proofFileId !== record?.proof?.fileId) {
+      void deleteProofFileFromVault(proofFileId, {
+        workspaceId,
+        isCloudWorkspace,
+        storagePath: proofStoragePath,
+      });
+    }
     setProofLabel('');
     setProofUrlOrRef('');
     setProofFileId(undefined);
@@ -623,7 +699,72 @@ function MissionItemEditor({
     setProofMimeType(undefined);
     setProofSizeBytes(undefined);
     setProofSha256(undefined);
+    setProofStorageMode(undefined);
+    setProofStorageProvider(undefined);
+    setProofStoragePath(undefined);
+    setProofDownloadUrl(undefined);
+    setProofCloudSyncedAt(undefined);
+    setProofVerification(undefined);
+    setCloudSyncNotice(null);
     setValidationError(null);
+  }
+
+  async function handleRunProofCheck() {
+    setValidationError(null);
+    setCheckingProof(true);
+    try {
+      if (proofType === 'link') {
+        const trimmedUrl = proofUrlOrRef.trim();
+        if (!isSafeHttpProofUrl(trimmedUrl)) {
+          setValidationError('Enter a working https:// link first before running Proof Check.');
+          return;
+        }
+        const verification = await runLinkProofCheck({
+          url: trimmedUrl,
+          claimText: answer.trim(),
+          itemTitle: item.title,
+        });
+        setProofVerification(verification);
+        if (verification.verdict === 'verified_match' && factTag !== 'verified') {
+          setFactTag('verified');
+        }
+      } else {
+        if (!proofFileId) {
+          setValidationError('Upload a proof file first before running Proof Check.');
+          return;
+        }
+        const loaded = await getOrFetchProofFile(workspaceId, proofFileId, {
+          isCloudWorkspace: isCloudWorkspace || proofStorageMode === 'cloud_synced',
+          expectedSha256: proofSha256,
+          storagePath: proofStoragePath,
+          storageProvider: proofStorageProvider,
+          fileName: proofOriginalName || proofLabel,
+          mimeType: proofMimeType,
+          sizeBytes: proofSizeBytes,
+          itemId: item.id,
+          downloadUrl: proofDownloadUrl,
+        });
+        if (!loaded.record) {
+          setValidationError(
+            loaded.error || 'Could not load this proof file to inspect it. Re-upload it on this device.'
+          );
+          return;
+        }
+        const verification = await runFileProofCheck({
+          record: loaded.record,
+          claimText: answer.trim(),
+          itemTitle: item.title,
+          expectedSha256: proofSha256,
+        });
+        setProofVerification(verification);
+      }
+    } catch (err: unknown) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Could not run Proof Check right now.'
+      );
+    } finally {
+      setCheckingProof(false);
+    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -669,8 +810,14 @@ function MissionItemEditor({
                   mimeType: proofMimeType,
                   sizeBytes: proofSizeBytes,
                   sha256: proofSha256,
+                  storageMode: proofStorageMode ?? 'local_only',
+                  storageProvider: proofStorageProvider ?? (proofStorageMode === 'cloud_synced' ? 'firestore_chunks' : 'local_indexeddb'),
+                  storagePath: proofStoragePath,
+                  downloadUrl: proofDownloadUrl,
+                  cloudSyncedAt: proofCloudSyncedAt,
                 }
               : {}),
+            ...(proofVerification ? { verification: proofVerification } : {}),
           }
         : undefined;
 
@@ -678,6 +825,17 @@ function MissionItemEditor({
     if (factTag === 'verified' && !isValidProof(candidateProof)) {
       setValidationError(
         'Verified facts require proof. Paste a working https:// link or upload a proof file first.'
+      );
+      return;
+    }
+
+    // Proof Check guard: block marking Verified if the live check proved unreachable or contradicting
+    const checkBadge = getProofCheckBadgeMeta(proofVerification);
+    if (factTag === 'verified' && checkBadge.blocksVerifiedSave) {
+      setValidationError(
+        proofVerification?.verdict === 'unreachable'
+          ? 'This proof link failed Proof Check (unreachable). Fix the link or save this fact as Self-reported until it is live.'
+          : 'Proof Check found that this attachment does not support your written claim. Attach stronger proof or save as Self-reported.'
       );
       return;
     }
@@ -898,39 +1056,61 @@ function MissionItemEditor({
               </div>
 
               {proofType === 'link' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor={`proof-url-${item.id}`} className="block text-xs text-[#55547A] mb-1">
-                      Working URL (https://)
-                    </label>
-                    <input
-                      id={`proof-url-${item.id}`}
-                      type="url"
-                      value={proofUrlOrRef}
-                      onChange={(e) => {
-                        setProofUrlOrRef(e.target.value);
-                        setValidationError(null);
-                      }}
-                      placeholder="https://yourbrand.example/page"
-                      className="w-full rounded-lg border border-[#D9D9E7] bg-white px-3 py-2 text-sm text-[#17163F]"
-                    />
+                <div key="proof-link-panel" className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor={`proof-url-${item.id}`} className="block text-xs text-[#55547A] mb-1">
+                        Working URL (https://)
+                      </label>
+                      <input
+                        id={`proof-url-${item.id}`}
+                        type="url"
+                        value={proofUrlOrRef}
+                        onChange={(e) => {
+                          setProofUrlOrRef(e.target.value);
+                          setProofVerification(undefined);
+                          setValidationError(null);
+                        }}
+                        placeholder="https://yourbrand.example/page"
+                        className="w-full rounded-lg border border-[#D9D9E7] bg-white px-3 py-2 text-sm text-[#17163F]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`proof-label-${item.id}`} className="block text-xs text-[#55547A] mb-1">
+                        Proof label
+                      </label>
+                      <input
+                        id={`proof-label-${item.id}`}
+                        type="text"
+                        value={proofLabel}
+                        onChange={(e) => setProofLabel(e.target.value)}
+                        placeholder="Published About page"
+                        className="w-full rounded-lg border border-[#D9D9E7] bg-white px-3 py-2 text-sm text-[#17163F]"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label htmlFor={`proof-label-${item.id}`} className="block text-xs text-[#55547A] mb-1">
-                      Proof label
-                    </label>
-                    <input
-                      id={`proof-label-${item.id}`}
-                      type="text"
-                      value={proofLabel}
-                      onChange={(e) => setProofLabel(e.target.value)}
-                      placeholder="Published About page"
-                      className="w-full rounded-lg border border-[#D9D9E7] bg-white px-3 py-2 text-sm text-[#17163F]"
-                    />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-[#55547A]">
+                      Verify that the link is live (HTTP 200) and supports your written claim.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={checkingProof || !proofUrlOrRef.trim()}
+                      onClick={() => void handleRunProofCheck()}
+                      data-testid="mission-proof-check-btn"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-[#C9CEE8] bg-white text-[#1B1464] hover:bg-[#EEF0FA] disabled:opacity-45"
+                    >
+                      {checkingProof ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      {checkingProof ? 'Checking link...' : 'Run Proof Check'}
+                    </button>
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div key="proof-file-panel" className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                     <div>
                       <label htmlFor={`proof-file-${item.id}`} className="block text-xs text-[#55547A] mb-1">
@@ -950,10 +1130,16 @@ function MissionItemEditor({
                       {uploadingFile ? (
                         <span className="inline-flex items-center gap-1.5 text-[#1B1464] font-semibold">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          Computing SHA-256 &amp; saving to Proof Vault...
+                          {isCloudWorkspace && auth.currentUser
+                            ? 'Computing SHA-256 & syncing to Cloud Vault...'
+                            : 'Computing SHA-256 & saving to Proof Vault...'}
                         </span>
                       ) : !proofUrlOrRef ? (
-                        <span>No file attached yet. Stored safely in your Evidence Vault.</span>
+                        <span>
+                          {isCloudWorkspace && auth.currentUser
+                            ? 'Files sync automatically across Owner & Helper devices.'
+                            : 'Stored on this device. Sign in with Cloud Sync to share across devices.'}
+                        </span>
                       ) : null}
                     </div>
                   </div>
@@ -968,13 +1154,48 @@ function MissionItemEditor({
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="truncate">{proofLabel || proofUrlOrRef}</span>
                         </p>
-                        {proofSha256 && (
-                          <p className="font-mono text-[11px] text-[#55547A]">
-                            Vault SHA-256: {formatShortSha256(proofSha256)}
-                          </p>
-                        )}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#55547A]">
+                          {proofSha256 && (
+                            <span className="font-mono">
+                              SHA-256: {formatShortSha256(proofSha256)}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 font-medium">
+                            {proofStorageMode === 'cloud_synced' ? (
+                              <>
+                                <Cloud className="w-3 h-3 text-[#0071BC]" aria-hidden="true" />
+                                <span className="text-[#0071BC]">
+                                  {proofStorageProvider === 'firebase_storage'
+                                    ? 'Firebase Storage · Synced across devices'
+                                    : 'Synced across Owner & Helper devices'}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <HardDrive className="w-3 h-3 text-[#55547A]" aria-hidden="true" />
+                                <span>
+                                  Stored on this device · Sign in to sync to Firebase Storage
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={checkingProof || !proofFileId}
+                          onClick={() => void handleRunProofCheck()}
+                          data-testid="mission-file-check-btn"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border border-[#C9CEE8] bg-white text-[#1B1464] hover:bg-[#EEF0FA] disabled:opacity-45"
+                        >
+                          {checkingProof ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          {checkingProof ? 'Checking...' : 'Run Proof Check'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setPreviewProofOpen(true)}
@@ -996,8 +1217,43 @@ function MissionItemEditor({
                       </div>
                     </div>
                   )}
+
+                  {cloudSyncNotice && (
+                    <p className="text-xs text-[#8A5A00]">{cloudSyncNotice}</p>
+                  )}
                 </div>
               )}
+
+              {proofVerification && (() => {
+                const badge = getProofCheckBadgeMeta(proofVerification);
+                const toneClasses =
+                  badge.tone === 'emerald'
+                    ? 'bg-[#EEF9F3] border-[#B6E2CC] text-[#125C3A]'
+                    : badge.tone === 'blue'
+                      ? 'bg-[#EFF6FD] border-[#BDD8F5] text-[#0B4F8A]'
+                      : badge.tone === 'amber'
+                        ? 'bg-[#FFF8EB] border-[#F3D19B] text-[#6B4600]'
+                        : 'bg-[#FDF2F2] border-[#F1C6C6] text-[#9E1C1C]';
+                return (
+                  <div
+                    data-testid="mission-proof-check-result"
+                    className={`p-3 rounded-lg border text-xs space-y-1 ${toneClasses}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{badge.label}</span>
+                      <span className="text-[11px] opacity-80 tabular-nums">
+                        Checked {proofVerification.checkedAt.slice(0, 10)}
+                      </span>
+                    </div>
+                    <p className="leading-relaxed">{proofVerification.summary}</p>
+                    {proofVerification.evidenceExcerpt && (
+                      <p className="text-[11px] opacity-85 italic">
+                        “{proofVerification.evidenceExcerpt}”
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
@@ -1090,6 +1346,8 @@ function MissionItemEditor({
       {previewProofOpen && proofUrlOrRef && (
         <ProofPreviewModal
           title={item.title}
+          workspaceId={workspaceId}
+          isCloudWorkspace={isCloudWorkspace}
           proof={{
             type: proofType,
             label: proofLabel || proofUrlOrRef,
@@ -1105,6 +1363,12 @@ function MissionItemEditor({
             mimeType: proofMimeType,
             sizeBytes: proofSizeBytes,
             sha256: proofSha256,
+            storageMode: proofStorageMode,
+            storageProvider: proofStorageProvider,
+            storagePath: proofStoragePath,
+            downloadUrl: proofDownloadUrl,
+            cloudSyncedAt: proofCloudSyncedAt,
+            verification: proofVerification,
           }}
           onClose={() => setPreviewProofOpen(false)}
         />

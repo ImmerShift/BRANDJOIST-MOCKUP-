@@ -27,4 +27,6 @@
 13. **Inside Check Survey Link Enumeration & Hijacking**: Anonymous or unrelated user tries to `list` `/insideCheckLinks` or create a survey link pointing to another owner's `workspaceId`.
 14. **Paused / Spoofed Anonymous Submission**: Caller attempts to create `/insideCheckLinks/{token}/submissions/{id}` when the parent survey link is paused (`active == false`), does not exist, or with a mismatched `workspaceId` / `ownerUid`, out-of-range rating (`6`), or shadow PII field (`staffEmail`).
 15. **Submission Tampering & Cross-Tenant Read**: Anonymous caller or unrelated user tries to `get`, `list`, `update`, or `delete` `/insideCheckLinks/{token}/submissions/{id}` belonging to another owner.
-
+16. **Cross-Tenant Cloud Proof File Theft / Enumeration**: Unrelated user tries to `get` or `list` `/workspaces/{wsId}/proofFiles/{fileId}` or `/chunks/{chunkId}` belonging to another workspace.
+17. **Unsafe MIME / Oversized / Role-Spoofed Proof Upload**: Invited Helper tries to upload an `.html`/`.svg` MIME type, a chunk exceeding `500,000` chars, a `chunkIndex >= chunkCount`, or spoof `uploadedByRole: "owner"` on `/workspaces/{wsId}/proofFiles/{fileId}`.
+18. **Immutable Proof File Tampering & Orphaned Chunks**: Caller attempts to `update` an existing proof manifest/chunk (must be immutable) or upload a chunk whose parent manifest does not exist or belongs to another uploader.
